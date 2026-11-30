@@ -6,7 +6,7 @@ services:
   # ============================================================================
   shadowbase-mock-mysql:
     image: mysql:8.0
-    container_name: shadowbase-mysql
+    container_name: shadowbase-mock-mysql
     restart: always
     environment:
       MYSQL_ROOT_PASSWORD: rootpassword
@@ -73,7 +73,7 @@ services:
     restart: always
     depends_on:
       - kafka
-      - shadowbase-mysql
+      - shadowbase-mock-mysql
     ports:
       - "8083:8083"
     environment:

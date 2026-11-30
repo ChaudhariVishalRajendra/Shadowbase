@@ -19,8 +19,7 @@ public class MetricService {
     private final SandboxSessionRepository sessionRepository;
 
     @Autowired
-    public MetricService(MetricSnapshotRepository metricSnapshotRepository,
-                         SandboxSessionRepository sessionRepository) {
+    public MetricService(MetricSnapshotRepository metricSnapshotRepository, SandboxSessionRepository sessionRepository) {
         this.metricSnapshotRepository = metricSnapshotRepository;
         this.sessionRepository = sessionRepository;
     }
@@ -28,40 +27,55 @@ public class MetricService {
     public MetricResponse getMetricsForSession(Long sessionId) {
         log.info("Fetching metrics for session ID: {}", sessionId);
 
-        Optional<MetricSnapshot> snapshotOpt = metricSnapshotRepository.findFirstBySessionIdOrderByIdDesc(sessionId);
-        Optional<SandboxSession> sessionOpt = sessionRepository.findById(sessionId);
+        try {
+            Optional<MetricSnapshot> snapshotOpt = metricSnapshotRepository.findFirstBySessionIdOrderByIdDesc(sessionId);
+            Optional<SandboxSession> sessionOpt = sessionRepository.findById(sessionId);
 
-        String sessionStatus = sessionOpt.map(SandboxSession::getStatus).orElse("IDLE");
+            String sessionStatus = sessionOpt.map(SandboxSession::getStatus).orElse("IDLE");
 
-        if (snapshotOpt.isPresent()) {
-            MetricSnapshot snapshot = snapshotOpt.get();
-            long total = snapshot.getTotalReplayed() != null ? snapshot.getTotalReplayed() : 0L;
-            long errors = snapshot.getTotalErrors() != null ? snapshot.getTotalErrors() : 0L;
-            double errorRate = total > 0 ? ((double) errors / total) * 100.0 : 0.0;
+            if (snapshotOpt.isPresent()) {
+                MetricSnapshot snapshot = snapshotOpt.get();
+                long total = snapshot.getTotalReplayed() != null ? snapshot.getTotalReplayed() : 0L;
+                long errors = snapshot.getTotalErrors() != null ? snapshot.getTotalErrors() : 0L;
+                double errorRate = total > 0 ? ((double) errors / total) * 100.0 : 0.0;
+
+                return MetricResponse.builder()
+                        .sessionId(sessionId)
+                        .totalQueriesReplayed(total)
+                        .totalErrors(errors)
+                        .errorRatePercentage(Math.round(errorRate * 100.0) / 100.0)
+                        .status(sessionStatus)
+                        .build();
+            }
 
             return MetricResponse.builder()
                     .sessionId(sessionId)
-                    .totalQueriesReplayed(total)
-                    .totalErrors(errors)
-                    .errorRatePercentage(Math.round(errorRate * 100.0) / 100.0)
+                    .totalQueriesReplayed(0L)
+                    .totalErrors(0L)
+                    .errorRatePercentage(0.0)
                     .status(sessionStatus)
                     .build();
+        } catch (Exception e) {
+            log.error("Error retrieving metrics for session {}: {}", sessionId, e.getMessage());
+            return MetricResponse.builder()
+                    .sessionId(sessionId != null ? sessionId : 0L)
+                    .totalQueriesReplayed(0L)
+                    .totalErrors(0L)
+                    .errorRatePercentage(0.0)
+                    .status("IDLE")
+                    .build();
         }
-
-        return MetricResponse.builder()
-                .sessionId(sessionId)
-                .totalQueriesReplayed(0L)
-                .totalErrors(0L)
-                .errorRatePercentage(0.0)
-                .status(sessionStatus)
-                .build();
     }
 
     public MetricResponse getLatestMetrics() {
-        Optional<SandboxSession> latestSession = sessionRepository.findFirstByOrderByIdDesc();
+        try {
+            Optional<SandboxSession> latestSession = sessionRepository.findFirstByOrderByIdDesc();
 
-        if (latestSession.isPresent()) {
-            return getMetricsForSession(latestSession.get().getId());
+            if (latestSession.isPresent()) {
+                return getMetricsForSession(latestSession.get().getId());
+            }
+        } catch (Exception e) {
+            log.error("Error finding latest session: {}", e.getMessage());
         }
 
         return MetricResponse.builder()
