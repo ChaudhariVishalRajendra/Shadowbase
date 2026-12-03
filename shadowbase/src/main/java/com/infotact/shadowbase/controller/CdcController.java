@@ -1,5 +1,6 @@
 package com.infotact.shadowbase.controller;
 
+import com.infotact.shadowbase.service.CdcReplayConsumer;
 import com.infotact.shadowbase.service.CdcService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -20,10 +21,12 @@ import java.util.Map;
 public class CdcController {
 
     private final CdcService cdcService;
+    private final CdcReplayConsumer cdcReplayConsumer;
 
     @Autowired
-    public CdcController(CdcService cdcService) {
+    public CdcController(CdcService cdcService, CdcReplayConsumer cdcReplayConsumer) {
         this.cdcService = cdcService;
+        this.cdcReplayConsumer = cdcReplayConsumer;
     }
 
     @PostMapping("/connector/register")
@@ -66,10 +69,27 @@ public class CdcController {
     }
 
     @GetMapping("/events/sample")
-    @Operation(summary = "Fetch sample CDC change events",
-               description = "Retrieves recent parsed change events (before/after payloads and operation types) emitted from MySQL binlog.")
-    @ApiResponse(responseCode = "200", description = "List of recent sample change events")
+    @Operation(summary = "Fetch live or sample CDC change events",
+               description = "Returns recent change events consumed live from Kafka by CdcReplayConsumer, falling back to sample payloads when no events have arrived yet.")
+    @ApiResponse(responseCode = "200", description = "List of recent CDC change events")
     public ResponseEntity<List<Map<String, Object>>> getSampleCdcEvents() {
+        List<Map<String, Object>> liveEvents = cdcReplayConsumer.getRecentEvents();
+        if (!liveEvents.isEmpty()) {
+            return ResponseEntity.ok(liveEvents.stream().limit(10).toList());
+        }
         return ResponseEntity.ok(cdcService.getSampleCdcEvents());
+    }
+
+    @GetMapping("/consumer/stats")
+    @Operation(summary = "Get Kafka CDC consumer telemetry",
+               description = "Returns the total number of CDC records consumed from Kafka and buffered event count.")
+    @ApiResponse(responseCode = "200", description = "Kafka consumer statistics")
+    public ResponseEntity<Map<String, Object>> getConsumerStats() {
+        List<Map<String, Object>> recent = cdcReplayConsumer.getRecentEvents();
+        return ResponseEntity.ok(Map.of(
+                "topic", CdcReplayConsumer.CUSTOMERS_TOPIC,
+                "totalConsumedEvents", cdcReplayConsumer.getTotalConsumedEvents(),
+                "bufferedEventsCount", recent.size()
+        ));
     }
 }

@@ -2,14 +2,19 @@ package com.infotact.shadowbase;
 
 import com.infotact.shadowbase.service.CdcService;
 import com.infotact.shadowbase.service.MigrationService;
+import com.infotact.shadowbase.service.TrafficSimulationService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "shadowbase.kafka.replay.auto-startup=false")
 class CdcStreamingIntegrationTest {
 
     @Autowired
@@ -17,6 +22,9 @@ class CdcStreamingIntegrationTest {
 
     @Autowired
     private MigrationService migrationService;
+
+    @Autowired
+    private TrafficSimulationService trafficSimulationService;
 
     @Test
     @DisplayName("Verify Debezium connector configuration contains valid CDC parameters")
@@ -38,5 +46,17 @@ class CdcStreamingIntegrationTest {
 
         String expectedTopic = String.format("%s.%s.%s", topicPrefix, database, table);
         assertEquals("mockserver.sample_shop.customers", expectedTopic);
+    }
+
+    @Test
+    @DisplayName("Verify mock_traffic_seed.sql parses both customers and orders INSERT statements")
+    void testMockSeedSqlParsing() throws Exception {
+        ClassPathResource resource = new ClassPathResource("db/mock_traffic_seed.sql");
+        String sqlContent = new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        List<String> statements = trafficSimulationService.parseSqlStatements(sqlContent);
+
+        assertEquals(2, statements.size(), "Both customers and orders INSERT statements must be parsed");
+        assertTrue(statements.get(0).startsWith("INSERT INTO customers"));
+        assertTrue(statements.get(1).startsWith("INSERT INTO orders"));
     }
 }
