@@ -1,3 +1,5 @@
+import React from "react";
+
 /**
  * MigrationHistoryTable Component (Aligned with docs/design.md Section 4.D)
  * 
@@ -26,39 +28,32 @@ export default function MigrationHistoryTable({ history = [] }) {
             {history.length === 0 ? (
               <tr>
                 <td colSpan="5" className="empty-table-cell">
-                  No migrations executed in this session yet. Draft a script above and click &quot;Execute on Sandbox&quot;.
+                  No migrations executed in this session yet. Draft a script above and click "Apply Migration".
                 </td>
               </tr>
             ) : (
-              history.map((item) => {
-                const timestamp =
-                  item.timestamp ||
-                  (item.appliedAt ? new Date(item.appliedAt).toLocaleTimeString() : "—");
-                const sqlText = item.sql || item.rawSql || "";
-
-                return (
-                  <tr key={item.id}>
-                    <td className="cell-id">#{item.id}</td>
-                    <td className="cell-time">{timestamp}</td>
-                    <td className="cell-sql">
-                      <code>{sqlText}</code>
-                    </td>
-                    <td className="cell-latency">{item.executionTimeMs} ms</td>
-                    <td>
-                      <span
-                        className={`status-pill ${
-                          item.status === "APPLIED"
-                            ? "status-online"
-                            : "status-offline"
-                        }`}
-                        style={{ padding: "3px 10px", fontSize: "11px" }}
-                      >
-                        {item.status}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })
+              history.map((item) => (
+                <tr key={item.id}>
+                  <td className="cell-id">#{item.id}</td>
+                  <td className="cell-time">{item.timestamp}</td>
+                  <td className="cell-sql">
+                    <code>{item.sql}</code>
+                  </td>
+                  <td className="cell-latency">{item.executionTimeMs} ms</td>
+                  <td>
+                    <span
+                      className={`status-pill ${
+                        item.status === "APPLIED"
+                          ? "status-online"
+                          : "status-offline"
+                      }`}
+                      style={{ padding: "3px 10px", fontSize: "11px" }}
+                    >
+                      {item.status}
+                    </span>
+                  </td>
+                </tr>
+              ))
             )}
           </tbody>
         </table>

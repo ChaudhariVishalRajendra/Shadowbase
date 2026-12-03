@@ -199,18 +199,6 @@ export async function fetchSampleCdcEvents() {
   return response.json();
 }
 
-/**
- * Fetches Kafka CDC consumer telemetry (consumed event counts).
- * @returns {Promise<Object>}
- */
-export async function getCdcConsumerStats() {
-  const response = await fetch(`${API_BASE_URL}/cdc/consumer/stats`);
-  if (!response.ok) {
-    throw new Error(`Failed to fetch consumer stats: HTTP ${response.status}`);
-  }
-  return response.json();
-}
-
 
 
 
