@@ -1,5 +1,3 @@
-import React from "react";
-
 /**
  * Sidebar Component (Week 1 Milestone Aligned)
  * 

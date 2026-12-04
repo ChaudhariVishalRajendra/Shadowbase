@@ -3,6 +3,10 @@ package com.infotact.shadowbase.controller;
 import com.infotact.shadowbase.dto.SandboxResponse;
 import com.infotact.shadowbase.dto.SandboxStartRequest;
 import com.infotact.shadowbase.service.ContainerService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -11,7 +15,8 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/sandbox")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = {"http://localhost:5173", "http://127.0.0.1:5173"}, allowCredentials = "true")
+@Tag(name = "Sandbox Management", description = "Endpoints to provision, monitor, and teardown ephemeral MySQL 8.0 Testcontainers")
 @Slf4j
 public class SandboxController {
 
@@ -23,6 +28,12 @@ public class SandboxController {
     }
 
     @PostMapping("/start")
+    @Operation(summary = "Spin up ephemeral MySQL 8.0 container",
+               description = "Dynamically launches an isolated Docker container configured with ROW binary logging and GTID mode, initializing the base schema and exposing an ephemeral mapped port.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Sandbox container successfully provisioned"),
+            @ApiResponse(responseCode = "500", description = "Failed to communicate with Docker daemon or start container")
+    })
     public ResponseEntity<SandboxResponse> startSandbox(@RequestBody(required = false) SandboxStartRequest request) {
         String sessionName = (request != null && request.getSessionName() != null)
                 ? request.getSessionName()
@@ -41,6 +52,9 @@ public class SandboxController {
     }
 
     @PostMapping("/stop")
+    @Operation(summary = "Teardown ephemeral MySQL sandbox",
+               description = "Gracefully shuts down and purges the active ephemeral MySQL Testcontainer, reclaiming allocated ports and memory.")
+    @ApiResponse(responseCode = "200", description = "Sandbox container stopped and purged successfully")
     public ResponseEntity<SandboxResponse> stopSandbox() {
         log.info("API Request: POST /api/v1/sandbox/stop");
         SandboxResponse response = containerService.stopSandbox();
@@ -48,6 +62,9 @@ public class SandboxController {
     }
 
     @GetMapping("/status")
+    @Operation(summary = "Get current sandbox status",
+               description = "Returns current container lifecycle status (RUNNING, STOPPED, FAILED), container ID, mapped host port, and database credentials.")
+    @ApiResponse(responseCode = "200", description = "Current sandbox operational status")
     public ResponseEntity<SandboxResponse> getStatus() {
         SandboxResponse response = containerService.getStatus();
         return ResponseEntity.ok(response);

@@ -1,5 +1,3 @@
-import React from "react";
-
 export default function MetricsCards({
   metrics = {
     sessionId: null,
@@ -9,35 +7,55 @@ export default function MetricsCards({
     status: "IDLE",
   },
   targetDatabase = "sample_shop",
+  isLiveStreaming = false,
 }) {
-  const isErrorFree = (metrics.totalErrors || 0) === 0;
+  const totalErrors = metrics.totalErrors || 0;
+  const totalReplayed = metrics.totalQueriesReplayed || 0;
+  const errorRate = Number(metrics.errorRatePercentage || 0);
+  const isErrorFree = totalErrors === 0;
   const isActive = metrics.status === "RUNNING" || metrics.status === "ACTIVE";
+  const clampedPercent = Math.min(Math.max(errorRate, 0), 100);
 
   return (
     <section className="metrics-grid">
       <div className="metric-card">
-        <div className="metric-title">Captured Traffic Volume</div>
+        <div className="metric-title-row">
+          <span className="metric-title">Captured Traffic Volume</span>
+          {isLiveStreaming && <span className="metric-live-tag">LIVE</span>}
+        </div>
         <div className="metric-value" style={{ color: "#58a6ff" }}>
-          {(metrics.totalQueriesReplayed || 0).toLocaleString()}
+          {totalReplayed.toLocaleString()}
           <span style={{ fontSize: "14px", fontWeight: "normal", color: "#8b949e", marginLeft: "6px" }}>
             queries
           </span>
         </div>
         <div className="metric-subtext">
-          {isActive ? "Streaming from Mock MySQL binlog" : "Awaiting traffic replay engine"}
+          {isActive || isLiveStreaming ? "Replaying live from Mock MySQL binlog" : "Awaiting traffic replay engine"}
         </div>
       </div>
 
-      <div className="metric-card">
-        <div className="metric-title">Replay Error Rate</div>
+      <div className={`metric-card ${!isErrorFree ? "metric-card-alert" : ""}`}>
+        <div className="metric-title-row">
+          <span className="metric-title">Replay Error Rate</span>
+          {!isErrorFree && <span className="metric-alert-tag">BREAKING</span>}
+        </div>
         <div
           className="metric-value"
           style={{ color: isErrorFree ? "#3fb950" : "#f85149" }}
         >
-          {Number(metrics.errorRatePercentage || 0).toFixed(2)}%
+          {errorRate.toFixed(2)}%
+        </div>
+        <div className="error-rate-track" title={`Error rate: ${errorRate.toFixed(2)}%`}>
+          <div
+            className="error-rate-fill"
+            style={{
+              width: `${isErrorFree ? 100 : Math.max(clampedPercent, 6)}%`,
+              backgroundColor: isErrorFree ? "#238636" : "#f85149",
+            }}
+          />
         </div>
         <div className="metric-subtext">
-          {metrics.totalErrors || 0} breaking SQL exceptions captured
+          {totalErrors} breaking SQL exceptions captured
         </div>
       </div>
 

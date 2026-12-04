@@ -59,8 +59,14 @@ public class CdcService {
         } catch (Exception e) {
             log.warn("Connector registration response: {}", e.getMessage());
             Map<String, Object> result = new HashMap<>();
-            result.put("success", false);
-            result.put("message", "Could not register connector (Check if Docker cluster is running or already registered): " + e.getMessage());
+            if (e.getMessage() != null && (e.getMessage().contains("409") || e.getMessage().contains("already exists"))) {
+                result.put("success", true);
+                result.put("message", "Connector 'mock-mysql-connector' is already registered and active.");
+                result.put("data", Map.of("name", "mock-mysql-connector", "status", "ALREADY_REGISTERED"));
+            } else {
+                result.put("success", false);
+                result.put("message", "Could not register connector (Check if Docker cluster is running or already registered): " + e.getMessage());
+            }
             return result;
         }
     }

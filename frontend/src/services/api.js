@@ -199,6 +199,70 @@ export async function fetchSampleCdcEvents() {
   return response.json();
 }
 
+/**
+ * Fetches Kafka CDC consumer telemetry (consumed event counts).
+ * @returns {Promise<Object>}
+ */
+export async function getCdcConsumerStats() {
+  const response = await fetch(`${API_BASE_URL}/cdc/consumer/stats`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch consumer stats: HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+/**
+ * Fetches generated SQL replay previews for recent CDC events.
+ * @returns {Promise<Array>}
+ */
+export async function fetchReplaySqlPreviews() {
+  const response = await fetch(`${API_BASE_URL}/replay/preview`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch replay previews: HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+/**
+ * Subscribes to real-time replay logs and SQL errors via Server-Sent Events (SSE).
+ * Returns a cleanup function that closes the EventSource connection.
+ */
+export function subscribeToReplayStream({ onConnected, onCdcSql, onReplayError, onMetricsUpdate, onError } = {}) {
+  const eventSource = new EventSource(`${API_BASE_URL}/replay/stream`);
+
+  const safeParse = (raw) => {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return { raw };
+    }
+  };
+
+  eventSource.addEventListener("connected", (event) => {
+    if (onConnected) onConnected(safeParse(event.data));
+  });
+
+  eventSource.addEventListener("cdc-sql", (event) => {
+    if (onCdcSql) onCdcSql(safeParse(event.data));
+  });
+
+  eventSource.addEventListener("replay-error", (event) => {
+    if (onReplayError) onReplayError(safeParse(event.data));
+  });
+
+  eventSource.addEventListener("replay-metrics", (event) => {
+    if (onMetricsUpdate) onMetricsUpdate(safeParse(event.data));
+  });
+
+  eventSource.onerror = (err) => {
+    if (onError) onError(err);
+  };
+
+  return () => {
+    eventSource.close();
+  };
+}
+
 
 
 

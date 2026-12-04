@@ -4,6 +4,10 @@ import com.infotact.shadowbase.dto.MigrationApplyRequest;
 import com.infotact.shadowbase.dto.MigrationApplyResponse;
 import com.infotact.shadowbase.entity.MigrationRecord;
 import com.infotact.shadowbase.service.MigrationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +17,8 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/migrations")
-@CrossOrigin(origins = "*")
+@CrossOrigin(origins = {"http://localhost:5173", "http://127.0.0.1:5173"}, allowCredentials = "true")
+@Tag(name = "Schema Migration", description = "Endpoints to validate, benchmark, and execute DDL/DML migrations in the sandbox")
 @Slf4j
 public class MigrationController {
 
@@ -25,6 +30,9 @@ public class MigrationController {
     }
 
     @PostMapping("/apply")
+    @Operation(summary = "Execute migration script",
+               description = "Applies a user-supplied SQL DDL/DML migration statement to the target database/sandbox, capturing precise execution time and affected row counts.")
+    @ApiResponse(responseCode = "200", description = "Migration execution outcome with timing benchmarks")
     public ResponseEntity<MigrationApplyResponse> applyMigration(@RequestBody MigrationApplyRequest request) {
         log.info("REST: Received request to apply migration: {}", request.getSql());
         MigrationApplyResponse response = migrationService.applyMigration(request);
@@ -32,7 +40,12 @@ public class MigrationController {
     }
 
     @GetMapping("/history/{sessionId}")
-    public ResponseEntity<List<MigrationRecord>> getHistory(@PathVariable Long sessionId) {
+    @Operation(summary = "Fetch migration execution history",
+               description = "Retrieves all applied migrations and recorded execution metrics for a specific sandbox session.")
+    @ApiResponse(responseCode = "200", description = "List of recorded migration execution history entries")
+    public ResponseEntity<List<MigrationRecord>> getHistory(
+            @Parameter(description = "ID of the sandbox migration session", required = true)
+            @PathVariable Long sessionId) {
         List<MigrationRecord> history = migrationService.getHistory(sessionId);
         return ResponseEntity.ok(history);
     }
