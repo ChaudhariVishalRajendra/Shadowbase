@@ -46,6 +46,7 @@ class ApiEndpointsSmokeTest {
                 {"/api/v1/cdc/connector/status", "200"},
                 {"/api/v1/cdc/events/sample", "200"},
                 {"/api/v1/cdc/consumer/stats", "200"},
+                {"/api/v1/replay/preview", "200"},
                 {"/api/v1/traffic/status", "200"},
                 {"/api/v1/migrations/history/1", "200"},
                 {"/v3/api-docs", "200"},

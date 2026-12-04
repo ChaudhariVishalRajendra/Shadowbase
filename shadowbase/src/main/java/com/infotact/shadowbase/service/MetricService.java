@@ -86,4 +86,35 @@ public class MetricService {
                 .status("IDLE")
                 .build();
     }
+
+    public synchronized MetricResponse recordReplayOutcome(Long sessionId, boolean success) {
+        Long effectiveSessionId = sessionId != null ? sessionId : 1L;
+        MetricSnapshot snapshot = metricSnapshotRepository
+                .findFirstBySessionIdOrderByIdDesc(effectiveSessionId)
+                .orElseGet(() -> MetricSnapshot.builder()
+                        .sessionId(effectiveSessionId)
+                        .totalReplayed(0L)
+                        .totalErrors(0L)
+                        .build());
+
+        long nextTotal = (snapshot.getTotalReplayed() != null ? snapshot.getTotalReplayed() : 0L) + 1L;
+        long nextErrors = (snapshot.getTotalErrors() != null ? snapshot.getTotalErrors() : 0L) + (success ? 0L : 1L);
+
+        snapshot.setTotalReplayed(nextTotal);
+        snapshot.setTotalErrors(nextErrors);
+        metricSnapshotRepository.save(snapshot);
+
+        double errorRate = nextTotal > 0 ? ((double) nextErrors / nextTotal) * 100.0 : 0.0;
+        String sessionStatus = sessionRepository.findById(effectiveSessionId)
+                .map(SandboxSession::getStatus)
+                .orElse("RUNNING");
+
+        return MetricResponse.builder()
+                .sessionId(effectiveSessionId)
+                .totalQueriesReplayed(nextTotal)
+                .totalErrors(nextErrors)
+                .errorRatePercentage(Math.round(errorRate * 100.0) / 100.0)
+                .status(sessionStatus)
+                .build();
+    }
 }

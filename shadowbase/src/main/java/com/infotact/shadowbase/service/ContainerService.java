@@ -137,4 +137,8 @@ public class ContainerService {
     public String getPassword() {
         return (activeContainer != null && activeContainer.isRunning()) ? activeContainer.getPassword() : null;
     }
+
+    public Long getCurrentSessionId() {
+        return (currentSession != null) ? currentSession.getId() : null;
+    }
 }

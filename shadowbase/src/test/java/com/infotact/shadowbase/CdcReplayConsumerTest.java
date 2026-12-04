@@ -1,6 +1,9 @@
 package com.infotact.shadowbase;
 
+import com.infotact.shadowbase.service.CdcEventDeserializer;
 import com.infotact.shadowbase.service.CdcReplayConsumer;
+import com.infotact.shadowbase.service.DynamicSqlGeneratorService;
+import com.infotact.shadowbase.service.ReplayStreamService;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,11 +20,16 @@ class CdcReplayConsumerTest {
 
     @BeforeEach
     void setUp() {
-        consumer = new CdcReplayConsumer();
+        consumer = new CdcReplayConsumer(
+                new CdcEventDeserializer(),
+                new DynamicSqlGeneratorService(),
+                new ReplayStreamService(),
+                null
+        );
     }
 
     @Test
-    @DisplayName("Consume valid Debezium envelope JSON and store parsed event summary")
+    @DisplayName("Consume valid Debezium envelope JSON, store parsed fields, and synthesize SQL")
     void testConsumeDebeziumCustomerEvent() {
         String debeziumPayload = """
                 {
@@ -43,9 +51,10 @@ class CdcReplayConsumerTest {
         assertEquals(1, events.size());
         assertEquals("c", events.get(0).get("op"));
         assertEquals("customers", events.get(0).get("table"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> after = (Map<String, Object>) events.get(0).get("after");
-        assertEquals("Kavya", after.get("first_name"));
+        assertEquals(
+                "INSERT INTO customers (id, first_name, email) VALUES (42, 'Kavya', 'kavya@example.com');",
+                events.get(0).get("generatedSql")
+        );
     }
 
     @Test
