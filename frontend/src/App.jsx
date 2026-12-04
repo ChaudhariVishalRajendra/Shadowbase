@@ -1,22 +1,28 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import MetricsCards from "./components/MetricsCards";
 import MigrationEditor from "./components/MigrationEditor";
+import MigrationHistoryTable from "./components/MigrationHistoryTable";
 import ErrorTerminal from "./components/ErrorTerminal";
+import { getLogSeverity, getLogText } from "./utils/logUtils";
 import {
+  checkBackendHealth,
+  startSandbox,
+  stopSandbox,
+  getSandboxStatus,
   getLatestMetrics,
   registerCdcConnector,
   getCdcConnectorStatus,
   applyMigration,
+  getMigrationHistory,
   seedMockTraffic,
   simulateTraffic,
   fetchSampleCdcEvents,
+  subscribeToReplayStream,
 } from "./services/api";
 import "./index.css";
 
 function App() {
   const [backendStatus, setBackendStatus] = useState("CHECKING");
-  const [backendMessage, setBackendMessage] = useState("");
-
   const [sandboxStatus, setSandboxStatus] = useState("IDLE");
   const [containerDetails, setContainerDetails] = useState({
     sessionId: null,
@@ -37,24 +43,6 @@ function App() {
     cdcTopic: "mockserver.sample_shop.customers",
   });
 
-  const checkCdcCluster = async () => {
-    setCdcStatus("CHECKING");
-    addLog("Probing Debezium Connect cluster at http://localhost:8083/ ...");
-    try {
-      const res = await fetch("http://localhost:8083/");
-      if (res.ok) {
-        const data = await res.json();
-        setCdcStatus("ONLINE");
-        addLog(`SUCCESS: Debezium Connect is running! Version: ${data.version || "Active"}`);
-      } else {
-        throw new Error(`HTTP ${res.status}`);
-      }
-    } catch (err) {
-      setCdcStatus("OFFLINE");
-      addLog(`CDC cluster offline on localhost:8083. (Start with: docker compose up -d)`);
-    }
-  };
-
   const [metrics, setMetrics] = useState({
     sessionId: null,
     totalQueriesReplayed: 0,
@@ -63,22 +51,208 @@ function App() {
     status: "IDLE",
   });
 
-  const refreshMetrics = async () => {
-    try {
-      const data = await getLatestMetrics();
-      if (data) {
-        setMetrics(data);
-      }
-    } catch (err) {
-      // Backend not running or idle
-    }
-  };
-
   const [sqlScript, setSqlScript] = useState(
     "-- Safe Additive Migration\nALTER TABLE customers ADD COLUMN phone_number VARCHAR(20) NULL;"
   );
   const [isExecutingMigration, setIsExecutingMigration] = useState(false);
   const [migrationResult, setMigrationResult] = useState(null);
+  const [migrationHistory, setMigrationHistory] = useState([]);
+
+  const [throughput, setThroughput] = useState(0);
+  const [isSimulatingTraffic, setIsSimulatingTraffic] = useState(false);
+  const [isStreamingCdc, setIsStreamingCdc] = useState(false);
+  const [autoScroll, setAutoScroll] = useState(true);
+  const [severityFilter, setSeverityFilter] = useState("ALL");
+
+  const [logs, setLogs] = useState([
+    `[${new Date().toLocaleTimeString()}] System dashboard initialized. Ready for operations.`,
+  ]);
+
+  const nonReplayErrorCount = useMemo(
+    () =>
+      logs.filter(
+        (entry) => getLogSeverity(getLogText(entry)) === "ERRORS" && entry?.type !== "SQL_EXCEPTION"
+      ).length,
+    [logs]
+  );
+  const sqlExceptionLogCount = useMemo(
+    () => logs.filter((entry) => entry?.type === "SQL_EXCEPTION").length,
+    [logs]
+  );
+  const totalErrorAlerts =
+    Math.max(metrics.totalErrors || 0, sqlExceptionLogCount) + nonReplayErrorCount;
+
+  const handleErrorBadgeClick = () => {
+    setSeverityFilter("ERRORS");
+    const el = document.getElementById("error-terminal");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+  const addLog = useCallback((entry) => {
+    if (typeof entry === "string") {
+      setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] ${entry}`]);
+    } else if (entry && typeof entry === "object") {
+      setLogs((prev) => [
+        ...prev,
+        {
+          ...entry,
+          timestamp: entry.timestamp || new Date().toLocaleTimeString(),
+        },
+      ]);
+    }
+  }, []);
+
+  const refreshMetrics = useCallback(async () => {
+    try {
+      const data = await getLatestMetrics();
+      if (data) {
+        setMetrics(data);
+      }
+    } catch {
+      // Backend offline or idle
+    }
+  }, []);
+
+  const refreshMigrationHistory = useCallback(async (sessionId) => {
+    if (!sessionId) return;
+    try {
+      const records = await getMigrationHistory(sessionId);
+      if (Array.isArray(records)) {
+        setMigrationHistory(records);
+      }
+    } catch {
+      // History endpoint unavailable
+    }
+  }, []);
+
+  const checkHealth = useCallback(async () => {
+    try {
+      const data = await checkBackendHealth();
+      setBackendStatus("ONLINE");
+      addLog(`Backend responded: ${data.service} is UP (${data.message}).`);
+    } catch {
+      setBackendStatus("OFFLINE");
+      addLog("ERROR: Backend connection failed. Make sure Spring Boot is running on port 8080.");
+    }
+  }, [addLog]);
+
+  const checkCdcCluster = useCallback(async () => {
+    setCdcStatus("CHECKING");
+    addLog("Probing Debezium Connect cluster status via backend...");
+    try {
+      const data = await getCdcConnectorStatus();
+      if (data && data.connected) {
+        setCdcStatus("ONLINE");
+        const connectorState = data.status?.connector?.state || "RUNNING";
+        addLog(`SUCCESS: Debezium Connect is running! Connector State: ${connectorState}`);
+      } else {
+        setCdcStatus("READY");
+        addLog("Debezium Connect cluster not connected yet. Start Docker Compose or register connector.");
+      }
+    } catch (err) {
+      setCdcStatus("OFFLINE");
+      addLog(`ERROR: CDC cluster probe failed (${err.message}). Ensure docker-compose is running.`);
+    }
+  }, [addLog]);
+
+  useEffect(() => {
+    let active = true;
+    const initDashboard = async () => {
+      await checkHealth();
+      await refreshMetrics();
+      await checkCdcCluster();
+      try {
+        const data = await getSandboxStatus();
+        if (active && data && data.status === "RUNNING") {
+          setSandboxStatus("RUNNING");
+          setContainerDetails({
+            sessionId: data.sessionId,
+            sessionName: data.sessionName,
+            containerId: data.containerId,
+            mappedPort: data.mappedPort,
+            message: data.message,
+          });
+          addLog(`Found existing container already running on port ${data.mappedPort}`);
+          await refreshMetrics();
+          await refreshMigrationHistory(data.sessionId);
+        }
+      } catch {
+        // Ignore initial status probe failure when backend is down
+      }
+    };
+    void initDashboard();
+    return () => {
+      active = false;
+    };
+  }, [checkHealth, refreshMetrics, checkCdcCluster, refreshMigrationHistory, addLog]);
+
+  useEffect(() => {
+    if (!isStreamingCdc) return undefined;
+
+    let active = true;
+    const unsubscribe = subscribeToReplayStream({
+      onConnected: (info) => {
+        if (active) {
+          addLog(`SUCCESS: [SSE] ${info.message || "Connected to real-time replay stream."}`);
+        }
+      },
+      onCdcSql: (payload) => {
+        if (!active) return;
+        const sqlText = payload.generatedSql ? ` | SQL: ${payload.generatedSql}` : "";
+        const replayTag = payload.replayStatus ? ` [${payload.replayStatus}]` : "";
+        addLog(`[CDC-SQL #${payload.sequence}]${replayTag} Table: ${payload.table} | OP: ${payload.op}${sqlText}`);
+        setThroughput(18);
+      },
+      onReplayError: (errPayload) => {
+        if (!active) return;
+        const code = errPayload.sqlErrorCode || "EXCEPTION";
+        const title = errPayload.errorTitle || "SQL Exception";
+        const table = errPayload.table || "unknown";
+        const exceptionText = errPayload.sqlExceptionText || errPayload.message || "Replay failed";
+        addLog({
+          type: "SQL_EXCEPTION",
+          text: `ERROR: [MySQL Error ${code}] ${title} on '${table}' — ${exceptionText} | SQL: ${errPayload.sql || ""}`,
+          sqlErrorCode: code,
+          errorTitle: title,
+          sqlState: errPayload.sqlState || "",
+          table,
+          failedOperation: errPayload.failedOperation || "DML",
+          missingColumn: errPayload.missingColumn || null,
+          sql: errPayload.sql || "",
+          sqlExceptionText: exceptionText,
+        });
+        refreshMetrics();
+      },
+      onMetricsUpdate: (updatedMetrics) => {
+        if (active && updatedMetrics) {
+          setMetrics(updatedMetrics);
+        }
+      },
+    });
+
+    const loadRecent = async () => {
+      try {
+        const events = await fetchSampleCdcEvents();
+        if (active && events && events.length > 0) {
+          events.slice(0, 2).forEach((ev) => {
+            const sqlPart = ev.generatedSql ? ` | SQL: ${ev.generatedSql}` : ` | AFTER: ${JSON.stringify(ev.after)}`;
+            addLog(`[CDC-EVENT] Topic: ${ev.topic} | OP: ${ev.op} | TABLE: ${ev.table}${sqlPart}`);
+          });
+        }
+      } catch {
+        // Silent fallback if backend offline
+      }
+    };
+    void loadRecent();
+
+    return () => {
+      active = false;
+      unsubscribe();
+      setThroughput(0);
+    };
+  }, [isStreamingCdc, addLog, refreshMetrics]);
 
   const handleExecuteMigration = async () => {
     if (sandboxStatus !== "RUNNING") {
@@ -86,23 +260,25 @@ function App() {
       return;
     }
 
+    const activeSessionId = containerDetails.sessionId || 1;
     setIsExecutingMigration(true);
-    addLog(`Executing DDL migration on sandbox (Session #${containerDetails.sessionId || 1})...`);
+    addLog(`Executing DDL migration on sandbox (Session #${activeSessionId})...`);
 
     try {
-      const res = await applyMigration(containerDetails.sessionId || 1, sqlScript);
+      const res = await applyMigration(activeSessionId, sqlScript);
       setMigrationResult(res);
 
       if (res.status === "APPLIED") {
         addLog(`SUCCESS: DDL applied in ${res.executionTimeMs} ms! (Migration ID: ${res.migrationId})`);
         if (res.warnings && res.warnings.length > 0) {
-          res.warnings.forEach((w) => addLog(`RISK WARNING: ${w}`));
+          res.warnings.forEach((w) => addLog(`WARNING: ${w}`));
         }
       } else {
         addLog(`FAILED: Migration error: ${res.errorMessage}`);
       }
 
       refreshMetrics();
+      refreshMigrationHistory(activeSessionId);
     } catch (err) {
       setMigrationResult({
         status: "FAILED",
@@ -122,42 +298,17 @@ function App() {
         addLog("SUCCESS: Debezium connector 'mock-mysql-connector' registered with cluster!");
         setCdcStatus("ONLINE");
       } else {
-        addLog(`NOTE: ${res.message}`);
+        addLog(`ERROR: ${res.message}`);
       }
     } catch (err) {
       addLog(`ERROR: Failed to register connector (${err.message})`);
     }
   };
 
-  const [throughput, setThroughput] = useState(0);
-  const [isSimulatingTraffic, setIsSimulatingTraffic] = useState(false);
-  const [isStreamingCdc, setIsStreamingCdc] = useState(false);
-
   const handleToggleCdcStream = () => {
     setIsStreamingCdc((prev) => !prev);
     addLog(`CDC Live Event Stream toggled: ${!isStreamingCdc ? "ACTIVE (Polling Kafka Topics)" : "PAUSED"}`);
   };
-
-  useEffect(() => {
-    let interval = null;
-    if (isStreamingCdc) {
-      interval = setInterval(async () => {
-        try {
-          const events = await fetchSampleCdcEvents();
-          if (events && events.length > 0) {
-            events.forEach((ev) => {
-              addLog(`[CDC-EVENT] Topic: ${ev.topic} | OP: ${ev.op} | TABLE: ${ev.table} | AFTER: ${JSON.stringify(ev.after)}`);
-            });
-          }
-        } catch (err) {
-          // Silent catch
-        }
-      }, 3500);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [isStreamingCdc]);
 
   const handleSeedTraffic = async () => {
     addLog("Seeding Mock Production MySQL (Port 3307) with realistic customer transactions...");
@@ -168,7 +319,7 @@ function App() {
         setThroughput(25);
         setTimeout(() => setThroughput(0), 4000);
       } else {
-        addLog(`NOTE: ${res.message}`);
+        addLog(`ERROR: ${res.message}`);
       }
       refreshMetrics();
     } catch (err) {
@@ -187,7 +338,7 @@ function App() {
         addLog(`SUCCESS: ${res.message}`);
         addLog("CDC: Debezium captured row events from binlog and published to Kafka!");
       } else {
-        addLog(`NOTE: ${res.message}`);
+        addLog(`ERROR: ${res.message}`);
       }
       refreshMetrics();
     } catch (err) {
@@ -198,44 +349,13 @@ function App() {
     }
   };
 
-  const [logs, setLogs] = useState([
-    `[${new Date().toLocaleTimeString()}] System dashboard initialized. Ready for operations.`,
-  ]);
-
-  const addLog = (msg) => {
-    setLogs((prev) => [`[${new Date().toLocaleTimeString()}] ${msg}`, ...prev]);
-  };
-
-  const checkHealth = async () => {
-    try {
-      const res = await fetch("http://localhost:8080/api/v1/health");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setBackendStatus("ONLINE");
-      setBackendMessage(data.message);
-      addLog(`Backend responded: ${data.service} is UP.`);
-    } catch (err) {
-      setBackendStatus("OFFLINE");
-      setBackendMessage("Could not connect to Spring Boot at http://localhost:8080");
-      addLog(`Backend connection failed. Make sure Spring Boot is running.`);
-    }
-  };
-
   const handleStartContainer = async () => {
     setIsLoading(true);
     setSandboxStatus("STARTING");
     addLog("Requesting backend to spin up MySQL 8.0 container on Docker Desktop...");
 
     try {
-      const res = await fetch("http://localhost:8080/api/v1/sandbox/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionName: "Production-Clone-Session" }),
-      });
-
-      if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
-      const data = await res.json();
-
+      const data = await startSandbox("Production-Clone-Session");
       setSandboxStatus("RUNNING");
       setContainerDetails({
         sessionId: data.sessionId,
@@ -245,11 +365,19 @@ function App() {
         message: data.message,
       });
 
-      addLog(`SUCCESS: Container launched! ID: ${data.containerId.substring(0, 12)}, Mapped Port: ${data.mappedPort}`);
-      addLog(`SCHEMA: Baseline tables ('customers', 'orders') seeded into 'sample_shop'.`);
+      const shortId = data.containerId ? data.containerId.substring(0, 12) : "started";
+      addLog(`SUCCESS: Container launched! ID: ${shortId}, Mapped Port: ${data.mappedPort}`);
+      addLog("SCHEMA: Baseline tables ('customers', 'orders') seeded into 'sample_shop'.");
       refreshMetrics();
+      refreshMigrationHistory(data.sessionId);
     } catch (err) {
       setSandboxStatus("FAILED");
+      setContainerDetails((prev) => ({
+        ...prev,
+        containerId: null,
+        mappedPort: null,
+        message: err.message || "Failed to launch MySQL sandbox container.",
+      }));
       addLog(`ERROR: Failed to start container (${err.message}). Is Docker Desktop running?`);
     } finally {
       setIsLoading(false);
@@ -262,13 +390,7 @@ function App() {
     addLog("Requesting backend to stop and terminate container...");
 
     try {
-      const res = await fetch("http://localhost:8080/api/v1/sandbox/stop", {
-        method: "POST",
-      });
-
-      if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
-      const data = await res.json();
-
+      const data = await stopSandbox();
       setSandboxStatus("STOPPED");
       setContainerDetails({
         sessionId: null,
@@ -278,7 +400,7 @@ function App() {
         message: data.message,
       });
 
-      addLog(`SUCCESS: Container terminated and memory cleaned up.`);
+      addLog("SUCCESS: Container terminated and memory cleaned up.");
       refreshMetrics();
     } catch (err) {
       addLog(`ERROR: Failed to stop container (${err.message})`);
@@ -286,29 +408,6 @@ function App() {
       setIsLoading(false);
     }
   };
-
-  useEffect(() => {
-    checkHealth();
-    refreshMetrics();
-
-    fetch("http://localhost:8080/api/v1/sandbox/status")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && data.status === "RUNNING") {
-          setSandboxStatus("RUNNING");
-          setContainerDetails({
-            sessionId: data.sessionId,
-            sessionName: data.sessionName,
-            containerId: data.containerId,
-            mappedPort: data.mappedPort,
-            message: data.message,
-          });
-          addLog(`Found existing container already running on port ${data.mappedPort}`);
-          refreshMetrics();
-        }
-      })
-      .catch(() => {});
-  }, []);
 
   return (
     <div className="container">
@@ -321,7 +420,27 @@ function App() {
           </div>
         </div>
 
-        <div className="status-badge-group">
+        <div className="status-badge-group" style={{ alignItems: "center", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            onClick={handleErrorBadgeClick}
+            className={`error-badge-btn ${totalErrorAlerts > 0 ? "error-badge-alert" : ""}`}
+            title="Filter terminal to view SQL & system errors"
+          >
+            <span>{totalErrorAlerts > 0 ? "🚨" : "🔔"}</span>
+            <span>Errors</span>
+            <span className="error-count-chip">{totalErrorAlerts}</span>
+          </button>
+          <a
+            href="http://localhost:8080/swagger-ui/index.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open OpenAPI 3.0 Swagger UI in new tab"
+            className="pill pill-blue"
+            style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "6px" }}
+          >
+            ⚡ Swagger API Docs
+          </a>
           <span className={`pill ${backendStatus === "ONLINE" ? "pill-green" : "pill-red"}`}>
             Backend: {backendStatus}
           </span>
@@ -335,7 +454,11 @@ function App() {
       </header>
 
       <main className="content">
-        <MetricsCards metrics={metrics} targetDatabase="sample_shop" />
+        <MetricsCards
+          metrics={metrics}
+          targetDatabase="sample_shop"
+          isLiveStreaming={isStreamingCdc}
+        />
 
         <div className="card">
           <div className="card-header">
@@ -469,15 +592,21 @@ function App() {
           executionResult={migrationResult}
         />
 
+        <MigrationHistoryTable history={migrationHistory} />
+
         <ErrorTerminal
           logs={logs}
           onClearLogs={() => setLogs([])}
+          autoScroll={autoScroll}
+          setAutoScroll={setAutoScroll}
           throughput={throughput}
           onSeedTraffic={handleSeedTraffic}
           onSimulateTraffic={handleSimulateTraffic}
           isSimulating={isSimulatingTraffic}
           isStreamingCdc={isStreamingCdc}
           onToggleCdcStream={handleToggleCdcStream}
+          severityFilter={severityFilter}
+          onSeverityFilterChange={setSeverityFilter}
         />
       </main>
 

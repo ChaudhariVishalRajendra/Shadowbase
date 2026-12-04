@@ -1,5 +1,3 @@
-import React from "react";
-
 /**
  * Top Navbar Component (Streamlined for Sidebar Layout)
  * 
@@ -13,6 +11,8 @@ export default function Navbar({
   mappedPort,
   sessionName,
   activeTab = "dashboard",
+  errorCount = 0,
+  onErrorBadgeClick,
 }) {
   const tabTitles = {
     dashboard: "Overview Dashboard",
@@ -35,8 +35,42 @@ export default function Navbar({
         </span>
       </div>
 
-      {/* Right-Side Status Info */}
-      <div className="navbar-actions">
+      {/* Right-Side Status Info & Docs */}
+      <div className="navbar-actions" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <a
+          href="http://localhost:8080/swagger-ui/index.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open OpenAPI 3.0 Swagger UI in new tab"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            padding: "4px 10px",
+            fontSize: "12px",
+            textDecoration: "none",
+            borderRadius: "6px",
+            border: "1px solid rgba(88, 166, 255, 0.4)",
+            color: "#58a6ff",
+            background: "rgba(56, 139, 253, 0.1)",
+            fontWeight: "500",
+            transition: "all 0.2s"
+          }}
+        >
+          <span>⚡</span> Swagger API Docs
+        </a>
+
+        <button
+          type="button"
+          onClick={onErrorBadgeClick}
+          className={`error-badge-btn ${errorCount > 0 ? "error-badge-alert" : ""}`}
+          title="View SQL & system error alerts"
+        >
+          <span>{errorCount > 0 ? "🚨" : "🔔"}</span>
+          <span>Errors</span>
+          <span className="error-count-chip">{errorCount}</span>
+        </button>
+
         {sandboxStatus === "RUNNING" ? (
           <span className="status-pill status-online">
             <span className="status-dot"></span>
