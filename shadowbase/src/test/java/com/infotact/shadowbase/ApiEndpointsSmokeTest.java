@@ -47,6 +47,8 @@ class ApiEndpointsSmokeTest {
                 {"/api/v1/cdc/events/sample", "200"},
                 {"/api/v1/cdc/consumer/stats", "200"},
                 {"/api/v1/replay/preview", "200"},
+                {"/api/v1/replay/errors", "200"},
+                {"/api/v1/replay/errors/1", "200"},
                 {"/api/v1/traffic/status", "200"},
                 {"/api/v1/migrations/history/1", "200"},
                 {"/v3/api-docs", "200"},
@@ -78,6 +80,12 @@ class ApiEndpointsSmokeTest {
                 "{\"sessionId\":1,\"sql\":\"ALTER TABLE customers ADD COLUMN test_col VARCHAR(20);\"}");
         System.out.println("SMOKE POST /api/v1/migrations/apply => HTTP " + migRes.getStatusCode().value() + " | " + migRes.getBody());
         assertEquals(200, migRes.getStatusCode().value());
+
+        ResponseEntity<String> analyzeRes = requestWithCors("/api/v1/migrations/analyze", HttpMethod.POST,
+                "{\"sessionId\":1,\"sql\":\"ALTER TABLE customers DROP COLUMN last_name;\"}");
+        System.out.println("SMOKE POST /api/v1/migrations/analyze => HTTP " + analyzeRes.getStatusCode().value() + " | " + analyzeRes.getBody());
+        assertEquals(200, analyzeRes.getStatusCode().value());
+        assertTrue(analyzeRes.getBody().contains("CRITICAL"));
 
         ResponseEntity<String> stopRes = requestWithCors("/api/v1/sandbox/stop", HttpMethod.POST, null);
         System.out.println("SMOKE POST /api/v1/sandbox/stop => HTTP " + stopRes.getStatusCode().value() + " | " + stopRes.getBody());

@@ -127,8 +127,27 @@ export async function applyMigration(sessionId, sql) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sessionId, sql }),
   });
+  const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(`Migration failed: HTTP ${response.status}`);
+    throw new Error(payload?.errorMessage || payload?.message || `Migration failed: HTTP ${response.status}`);
+  }
+  return payload;
+}
+
+/**
+ * Sends SQL migration script to backend JSqlParser AST analyzer endpoint.
+ * @param {string} sql
+ * @param {number|string|null} sessionId
+ * @returns {Promise<Object>} SqlAnalysisResponse
+ */
+export async function analyzeMigrationSql(sql, sessionId = null) {
+  const response = await fetch(`${API_BASE_URL}/migrations/analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionId, sql }),
+  });
+  if (!response.ok) {
+    throw new Error(`AST analysis failed: HTTP ${response.status}`);
   }
   return response.json();
 }
@@ -219,6 +238,22 @@ export async function fetchReplaySqlPreviews() {
   const response = await fetch(`${API_BASE_URL}/replay/preview`);
   if (!response.ok) {
     throw new Error(`Failed to fetch replay previews: HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+/**
+ * Fetches persisted SQL replay errors from the system database.
+ * @param {number|string|null} sessionId
+ * @returns {Promise<Array>}
+ */
+export async function fetchReplayErrors(sessionId = null) {
+  const url = sessionId
+    ? `${API_BASE_URL}/replay/errors/${sessionId}`
+    : `${API_BASE_URL}/replay/errors`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch replay errors: HTTP ${response.status}`);
   }
   return response.json();
 }

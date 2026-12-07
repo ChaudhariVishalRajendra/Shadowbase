@@ -3,6 +3,8 @@ package com.infotact.shadowbase.service;
 import com.infotact.shadowbase.dto.CdcRowEvent;
 import com.infotact.shadowbase.dto.MetricResponse;
 import com.infotact.shadowbase.dto.SqlExceptionDiagnostic;
+import com.infotact.shadowbase.entity.ReplayErrorLog;
+import com.infotact.shadowbase.repository.ReplayErrorLogRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -17,7 +19,7 @@ import java.util.Map;
 /**
  * Executes dynamically generated DML statements against the active ephemeral MySQL
  * shadow container via JDBC, intercepts SQLExceptions with vendor error analysis,
- * and broadcasts live metric/error updates over SSE.
+ * persists error logs into H2, and broadcasts live metric/error updates over SSE.
  */
 @Service
 @Slf4j
@@ -31,17 +33,20 @@ public class ShadowReplayExecutorService {
     private final MetricService metricService;
     private final ReplayStreamService replayStreamService;
     private final SqlExceptionAnalyzer sqlExceptionAnalyzer;
+    private final ReplayErrorLogRepository replayErrorLogRepository;
 
     @Autowired
     public ShadowReplayExecutorService(
             ContainerService containerService,
             MetricService metricService,
             ReplayStreamService replayStreamService,
-            SqlExceptionAnalyzer sqlExceptionAnalyzer) {
+            SqlExceptionAnalyzer sqlExceptionAnalyzer,
+            ReplayErrorLogRepository replayErrorLogRepository) {
         this.containerService = containerService;
         this.metricService = metricService;
         this.replayStreamService = replayStreamService;
         this.sqlExceptionAnalyzer = sqlExceptionAnalyzer;
+        this.replayErrorLogRepository = replayErrorLogRepository;
     }
 
     public ReplayStatus replay(CdcRowEvent event, String sql) {
@@ -81,8 +86,10 @@ public class ShadowReplayExecutorService {
                     diagnostic.getMissingColumn(),
                     diagnostic.getMessage());
 
+            Long effectiveSession = sessionId != null ? sessionId : 1L;
+            ReplayErrorLog savedError = persistErrorLog(effectiveSession, table, op, sql, diagnostic);
             MetricResponse metrics = metricService.recordReplayOutcome(sessionId, false);
-            broadcastSqlException(sessionId, table, op, sql, diagnostic);
+            broadcastSqlException(effectiveSession, savedError.getId(), table, op, sql, diagnostic);
             broadcastMetrics(metrics);
             return ReplayStatus.FAILED;
 
@@ -96,11 +103,34 @@ public class ShadowReplayExecutorService {
                     .message(ex.getMessage() != null ? ex.getMessage() : "Unknown replay failure")
                     .build();
 
+            Long effectiveSession = sessionId != null ? sessionId : 1L;
+            ReplayErrorLog savedError = persistErrorLog(effectiveSession, table, op, sql, fallback);
             MetricResponse metrics = metricService.recordReplayOutcome(sessionId, false);
-            broadcastSqlException(sessionId, table, op, sql, fallback);
+            broadcastSqlException(effectiveSession, savedError.getId(), table, op, sql, fallback);
             broadcastMetrics(metrics);
             return ReplayStatus.FAILED;
         }
+    }
+
+    private ReplayErrorLog persistErrorLog(
+            Long sessionId,
+            String table,
+            String op,
+            String sql,
+            SqlExceptionDiagnostic diagnostic) {
+
+        ReplayErrorLog entity = ReplayErrorLog.builder()
+                .sessionId(sessionId)
+                .targetTable(table)
+                .failedOperation(op)
+                .originalPayload(sql)
+                .sqlErrorCode(String.valueOf(diagnostic.getVendorErrorCode()))
+                .errorTitle(diagnostic.getErrorTitle())
+                .missingColumn(diagnostic.getMissingColumn())
+                .sqlExceptionText(diagnostic.getMessage())
+                .build();
+
+        return replayErrorLogRepository.save(entity);
     }
 
     private void broadcastMetrics(MetricResponse metrics) {
@@ -115,13 +145,15 @@ public class ShadowReplayExecutorService {
 
     private void broadcastSqlException(
             Long sessionId,
+            Long errorId,
             String table,
             String op,
             String sql,
             SqlExceptionDiagnostic diagnostic) {
 
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("sessionId", sessionId != null ? sessionId : 1L);
+        payload.put("errorId", errorId);
+        payload.put("sessionId", sessionId);
         payload.put("table", table);
         payload.put("failedOperation", op);
         payload.put("sql", sql);

@@ -255,11 +255,16 @@ return (
                 <div className="sql-exc-header">
                   <div className="sql-exc-badges">
                     <span className="sql-exc-code-badge">
-                      MySQL Error {logItem.sqlErrorCode}
+                      Error {logItem.sqlErrorCode}: {logItem.errorTitle}
                     </span>
-                    <span className="sql-exc-title">{logItem.errorTitle}</span>
+                    {logItem.sqlState && (
+                      <span className="sql-exc-table-chip">SQLSTATE {logItem.sqlState}</span>
+                    )}
                     {logItem.table && (
-                      <span className="sql-exc-table-chip">table: {logItem.table}</span>
+                      <span className="sql-exc-table-chip">
+                        {logItem.failedOperation ? `${logItem.failedOperation.toUpperCase()} • ` : ""}
+                        {logItem.table}
+                      </span>
                     )}
                     {logItem.missingColumn && (
                       <span className="missing-col-badge">
@@ -267,11 +272,19 @@ return (
                       </span>
                     )}
                   </div>
-                  <span className="sql-exc-time">{logItem.timestamp}</span>
+                  <span className="sql-exc-time">
+                    {logItem.errorId ? `#${logItem.errorId} • ` : ""}
+                    {logItem.timestamp}
+                  </span>
                 </div>
 
-                <div className="sql-exc-message">
-                  {renderMissingColumnHighlight(logItem.sqlExceptionText, logItem.missingColumn)}
+                <div className="sql-exc-trace-box">
+                  <div className="sql-exc-trace-line">
+                    java.sql.SQLException: Error {logItem.sqlErrorCode}: {logItem.errorTitle}
+                  </div>
+                  <div className="sql-exc-message">
+                    {renderMissingColumnHighlight(logItem.sqlExceptionText, logItem.missingColumn)}
+                  </div>
                 </div>
 
                 {logItem.sql && (
