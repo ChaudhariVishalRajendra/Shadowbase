@@ -17,6 +17,7 @@ import {
   seedMockTraffic,
   simulateTraffic,
   fetchSampleCdcEvents,
+  fetchReplayErrors,
   subscribeToReplayStream,
 } from "./services/api";
 import "./index.css";
@@ -94,15 +95,64 @@ function App() {
     if (typeof entry === "string") {
       setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] ${entry}`]);
     } else if (entry && typeof entry === "object") {
-      setLogs((prev) => [
-        ...prev,
-        {
-          ...entry,
-          timestamp: entry.timestamp || new Date().toLocaleTimeString(),
-        },
-      ]);
+      setLogs((prev) => {
+        if (entry.errorId && prev.some((item) => item?.errorId === entry.errorId)) {
+          return prev;
+        }
+        return [
+          ...prev,
+          {
+            ...entry,
+            timestamp: entry.timestamp || new Date().toLocaleTimeString(),
+          },
+        ];
+      });
     }
   }, []);
+
+  const mapReplayErrorToCard = useCallback((err) => {
+    const code = err.sqlErrorCode || "EXCEPTION";
+    const title = err.errorTitle || (String(code) === "1054" ? "Unknown Column" : "SQL Exception");
+    const table = err.table || err.targetTable || "unknown";
+    const sqlText = err.sql || err.originalPayload || "";
+    const exceptionText = err.sqlExceptionText || err.message || "Replay execution failed";
+    const ts = err.occurredAt
+      ? new Date(err.occurredAt).toLocaleTimeString()
+      : new Date().toLocaleTimeString();
+
+    return {
+      type: "SQL_EXCEPTION",
+      errorId: err.errorId || err.id || null,
+      sessionId: err.sessionId || null,
+      text: `ERROR: [Error ${code}: ${title}] on '${table}' — ${exceptionText} | SQL: ${sqlText}`,
+      sqlErrorCode: code,
+      errorTitle: title,
+      sqlState: err.sqlState || "",
+      table,
+      failedOperation: err.failedOperation || "DML",
+      missingColumn: err.missingColumn || null,
+      sql: sqlText,
+      sqlExceptionText: exceptionText,
+      timestamp: ts,
+    };
+  }, []);
+
+  const loadPersistedReplayErrors = useCallback(
+    async (sessionId = null) => {
+      try {
+        const persisted = await fetchReplayErrors(sessionId);
+        if (Array.isArray(persisted) && persisted.length > 0) {
+          persisted
+            .slice()
+            .reverse()
+            .forEach((item) => addLog(mapReplayErrorToCard(item)));
+        }
+      } catch {
+        // Replay errors endpoint unavailable when backend is offline
+      }
+    },
+    [addLog, mapReplayErrorToCard]
+  );
 
   const refreshMetrics = useCallback(async () => {
     try {
@@ -177,6 +227,7 @@ function App() {
           addLog(`Found existing container already running on port ${data.mappedPort}`);
           await refreshMetrics();
           await refreshMigrationHistory(data.sessionId);
+          await loadPersistedReplayErrors(data.sessionId);
         }
       } catch {
         // Ignore initial status probe failure when backend is down
@@ -186,7 +237,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [checkHealth, refreshMetrics, checkCdcCluster, refreshMigrationHistory, addLog]);
+  }, [checkHealth, refreshMetrics, checkCdcCluster, refreshMigrationHistory, loadPersistedReplayErrors, addLog]);
 
   useEffect(() => {
     if (!isStreamingCdc) return undefined;
@@ -207,22 +258,7 @@ function App() {
       },
       onReplayError: (errPayload) => {
         if (!active) return;
-        const code = errPayload.sqlErrorCode || "EXCEPTION";
-        const title = errPayload.errorTitle || "SQL Exception";
-        const table = errPayload.table || "unknown";
-        const exceptionText = errPayload.sqlExceptionText || errPayload.message || "Replay failed";
-        addLog({
-          type: "SQL_EXCEPTION",
-          text: `ERROR: [MySQL Error ${code}] ${title} on '${table}' — ${exceptionText} | SQL: ${errPayload.sql || ""}`,
-          sqlErrorCode: code,
-          errorTitle: title,
-          sqlState: errPayload.sqlState || "",
-          table,
-          failedOperation: errPayload.failedOperation || "DML",
-          missingColumn: errPayload.missingColumn || null,
-          sql: errPayload.sql || "",
-          sqlExceptionText: exceptionText,
-        });
+        addLog(mapReplayErrorToCard(errPayload));
         refreshMetrics();
       },
       onMetricsUpdate: (updatedMetrics) => {
@@ -252,7 +288,7 @@ function App() {
       unsubscribe();
       setThroughput(0);
     };
-  }, [isStreamingCdc, addLog, refreshMetrics]);
+  }, [isStreamingCdc, addLog, refreshMetrics, mapReplayErrorToCard]);
 
   const handleExecuteMigration = async () => {
     if (sandboxStatus !== "RUNNING") {
@@ -587,6 +623,7 @@ function App() {
           setSqlScript={setSqlScript}
           sandboxStatus={sandboxStatus}
           mappedPort={containerDetails.mappedPort}
+          sessionId={containerDetails.sessionId}
           onExecuteMigration={handleExecuteMigration}
           isExecuting={isExecutingMigration}
           executionResult={migrationResult}

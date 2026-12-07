@@ -35,6 +35,12 @@ public class ReplayErrorLog {
     @Column(name = "sql_error_code", length = 50)
     private String sqlErrorCode;
 
+    @Column(name = "error_title", length = 100)
+    private String errorTitle;
+
+    @Column(name = "missing_column", length = 100)
+    private String missingColumn;
+
     @Column(name = "sql_exception_text", nullable = false, columnDefinition = "TEXT")
     private String sqlExceptionText;
 

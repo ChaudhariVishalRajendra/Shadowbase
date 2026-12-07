@@ -1,15 +1,19 @@
-import { useMemo } from "react";
+import { useMemo, useState, useEffect } from "react";
+import { analyzeMigrationSql } from "../services/api";
 
 export default function MigrationEditor({
   sqlScript = "-- DDL Migration Script\nALTER TABLE customers ADD COLUMN status VARCHAR(20) DEFAULT 'ACTIVE';",
   setSqlScript,
   sandboxStatus = "IDLE",
   mappedPort = null,
+  sessionId = null,
   onExecuteMigration,
   isExecuting = false,
   executionResult = null,
 }) {
   const isRunning = sandboxStatus === "RUNNING";
+  const [backendAst, setBackendAst] = useState(null);
+  const [confirmPending, setConfirmPending] = useState(false);
 
   const presets = [
     {
@@ -34,41 +38,97 @@ export default function MigrationEditor({
     },
   ];
 
-  const astWarning = useMemo(() => {
-    if (!sqlScript) return null;
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await analyzeMigrationSql(sqlScript, sessionId);
+        if (active && res) {
+          setBackendAst({ ...res, source: "JSqlParser AST" });
+        }
+      } catch {
+        if (active) {
+          setBackendAst(null);
+        }
+      }
+    }, 300);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [sqlScript, sessionId]);
+
+  const fallbackWarnings = useMemo(() => {
+    if (!sqlScript) return [];
     const lower = sqlScript.toLowerCase();
+    const list = [];
 
     if (lower.includes("drop column")) {
-      return {
+      list.push({
         level: "CRITICAL",
         title: "High-Risk Operation: DROP COLUMN",
         message:
           "Dropping a column will immediately cause inflight SELECT/INSERT queries relying on this field to fail with 'Unknown column' error.",
-      };
+      });
     }
     if (lower.includes("drop table")) {
-      return {
+      list.push({
         level: "CRITICAL",
         title: "Dangerous Operation: DROP TABLE",
         message:
           "Dropping a table breaks all queries referencing this relation and invalidates foreign key constraints.",
-      };
+      });
     }
     if (lower.includes("rename column")) {
-      return {
+      list.push({
         level: "WARNING",
         title: "Breaking Schema Change: RENAME COLUMN",
         message:
-          "Renaming a column without a dual-writing phase breaks backward compatibility with active application traffic.",
-      };
+          "Renaming a column without a dual-write phase breaks backward compatibility with active application traffic.",
+      });
     }
-    return null;
+    return list;
   }, [sqlScript]);
+
+  const astWarnings = useMemo(() => {
+    if (backendAst) {
+      return backendAst.warnings || [];
+    }
+    return fallbackWarnings;
+  }, [backendAst, fallbackWarnings]);
+
+  const hasCriticalRisk = useMemo(
+    () =>
+      astWarnings.some((w) => w.level === "CRITICAL" || w.activeTraffic) ||
+      backendAst?.activeTrafficAffected,
+    [astWarnings, backendAst]
+  );
+
+  const isSafeStatement =
+    sqlScript &&
+    sqlScript.trim().length > 0 &&
+    astWarnings.length === 0 &&
+    (!backendAst || backendAst.validSyntax);
 
   const lineNumbers = useMemo(() => {
     const count = (sqlScript || "").split("\n").length;
     return Array.from({ length: Math.max(count, 6) }, (_, i) => i + 1);
   }, [sqlScript]);
+
+  const handleScriptChange = (nextSql) => {
+    setConfirmPending(false);
+    setSqlScript(nextSql);
+  };
+
+  const handleApplyClick = () => {
+    if (hasCriticalRisk && !confirmPending) {
+      setConfirmPending(true);
+      return;
+    }
+    setConfirmPending(false);
+    onExecuteMigration();
+  };
 
   const handleExportScript = () => {
     const blob = new Blob([sqlScript], { type: "text/plain;charset=utf-8" });
@@ -91,7 +151,7 @@ export default function MigrationEditor({
           <button
             className="btn btn-secondary"
             style={{ padding: "4px 10px", fontSize: "12px" }}
-            onClick={() => setSqlScript("-- Enter your migration SQL\n")}
+            onClick={() => handleScriptChange("-- Enter your migration SQL\n")}
           >
             Clear
           </button>
@@ -104,14 +164,48 @@ export default function MigrationEditor({
           </button>
           <button
             className="btn btn-primary"
-            style={{ padding: "4px 14px", fontSize: "12px", backgroundColor: "#238636" }}
-            onClick={onExecuteMigration}
+            style={{
+              padding: "4px 14px",
+              fontSize: "12px",
+              backgroundColor: hasCriticalRisk ? "#b5690b" : "#238636",
+            }}
+            onClick={handleApplyClick}
             disabled={!isRunning || isExecuting}
           >
-            {isExecuting ? "Executing DDL..." : "⚡ Execute on Sandbox"}
+            {isExecuting
+              ? "Executing DDL..."
+              : hasCriticalRisk
+                ? "⚠️ Execute Risky DDL"
+                : "⚡ Execute on Sandbox"}
           </button>
         </div>
       </div>
+
+      {confirmPending && (
+        <div className="ast-confirm-bar">
+          <span>
+            ⚠️ <strong>Destructive / Active-Traffic DDL Detected:</strong> Confirm applying this migration onto the shadow MySQL container?
+          </span>
+          <div style={{ display: "flex", gap: "6px" }}>
+            <button
+              type="button"
+              className="btn btn-danger"
+              style={{ padding: "3px 10px", fontSize: "11px" }}
+              onClick={handleApplyClick}
+            >
+              ✅ Confirm Apply
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ padding: "3px 10px", fontSize: "11px" }}
+              onClick={() => setConfirmPending(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="presets-bar">
         <span className="presets-label">Quick Templates:</span>
@@ -120,7 +214,7 @@ export default function MigrationEditor({
             <button
               key={idx}
               className={`preset-btn ${preset.risk === "HIGH" ? "preset-btn-danger" : "preset-btn-safe"}`}
-              onClick={() => setSqlScript(preset.sql)}
+              onClick={() => handleScriptChange(preset.sql)}
             >
               {preset.label}
             </button>
@@ -128,16 +222,50 @@ export default function MigrationEditor({
         </div>
       </div>
 
-      {astWarning && (
-        <div className={`ast-banner ${astWarning.level === "CRITICAL" ? "ast-danger" : "ast-warning"}`}>
-          <div className="ast-icon">⚠️</div>
-          <div>
-            <strong>{astWarning.title}</strong>
-            <p style={{ margin: "2px 0 0", fontSize: "12px", opacity: 0.9 }}>
-              {astWarning.message}
-            </p>
-          </div>
+      {astWarnings.length > 0 ? (
+        <div className="ast-alerts-stack">
+          {astWarnings.map((warning, idx) => {
+            const isCritical = warning.level === "CRITICAL";
+            return (
+              <div
+                key={idx}
+                className={`ast-alert-box ${isCritical ? "ast-amber-critical" : "ast-amber-warning"}`}
+              >
+                <div className="ast-alert-header">
+                  <div className="ast-alert-title-row">
+                    <span className="ast-alert-icon">{isCritical ? "⚠️" : "⚡"}</span>
+                    <span className={`ast-risk-pill ${isCritical ? "risk-critical" : "risk-warning"}`}>
+                      {warning.level || "WARNING"}
+                    </span>
+                    {warning.activeTraffic && (
+                      <span className="ast-traffic-pill">📡 LIVE TRAFFIC</span>
+                    )}
+                    <strong className="ast-alert-heading">{warning.title}</strong>
+                  </div>
+                  <div className="ast-meta-chips">
+                    {backendAst?.targetTable && (
+                      <span className="ast-meta-chip">table: {backendAst.targetTable}</span>
+                    )}
+                    {warning.targetColumn && (
+                      <span className="ast-meta-chip ast-meta-col">col: {warning.targetColumn}</span>
+                    )}
+                  </div>
+                </div>
+                <p className="ast-alert-message">{warning.message}</p>
+              </div>
+            );
+          })}
         </div>
+      ) : (
+        isSafeStatement && (
+          <div className="ast-safe-strip">
+            <span>✅</span>
+            <span>
+              <strong>Pre-Flight AST Check Passed:</strong> Non-breaking schema statement
+              {backendAst?.statementType ? ` (${backendAst.statementType})` : ""}.
+            </span>
+          </div>
+        )
       )}
 
       <div className="monaco-container">
@@ -150,9 +278,12 @@ export default function MigrationEditor({
         </div>
 
         <textarea
+          id="sql-migration-textarea"
+          name="sqlMigrationScript"
+          aria-label="SQL Migration Script"
           className="monaco-textarea"
           value={sqlScript}
-          onChange={(e) => setSqlScript(e.target.value)}
+          onChange={(e) => handleScriptChange(e.target.value)}
           placeholder="-- Write your SQL DDL migration statements here..."
           spellCheck="false"
         />
@@ -180,6 +311,11 @@ export default function MigrationEditor({
             <p style={{ margin: "2px 0 0", fontSize: "12px" }}>
               {executionResult.errorMessage || "DDL committed to shadow MySQL container. Schema state updated."}
             </p>
+            {executionResult.warnings && executionResult.warnings.length > 0 && (
+              <p style={{ margin: "4px 0 0", fontSize: "11px", color: "#f2cc60" }}>
+                ⚠️ Post-apply advisory: {executionResult.warnings[0]}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -189,7 +325,9 @@ export default function MigrationEditor({
           🎯 Target: {isRunning ? `Ephemeral MySQL (Port ${mappedPort})` : "Awaiting Sandbox Launch"}
         </span>
         <span style={{ fontSize: "11px", color: "#8b949e" }}>
-          Syntax: MySQL 8.0 DDL • Safety Parser Active
+          {backendAst
+            ? `AST: JSqlParser (${backendAst.statementType}${backendAst.targetTable ? ` • ${backendAst.targetTable}` : ""})`
+            : "Syntax: MySQL 8.0 DDL • Safety Parser Active"}
         </span>
       </div>
     </div>

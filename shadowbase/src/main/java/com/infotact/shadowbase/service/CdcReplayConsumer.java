@@ -8,11 +8,16 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -107,6 +112,38 @@ public class CdcReplayConsumer {
 
     public List<CdcRowEvent> getRecentRowEvents() {
         return new ArrayList<>(recentRowEvents);
+    }
+
+    /**
+     * Day 24: Returns a map of lowercase table names -> column names actively seen
+     * in recent Kafka CDC traffic so SqlAnalysisService can flag breaking DDL drops.
+     */
+    public Map<String, Set<String>> getActiveTrafficColumnsByTable() {
+        Map<String, Set<String>> activeColumns = new HashMap<>();
+        for (CdcRowEvent ev : recentRowEvents) {
+            if (ev.getTable() == null || ev.getTable().isBlank()) {
+                continue;
+            }
+            String tableKey = ev.getTable().toLowerCase(Locale.ROOT);
+            Set<String> cols = activeColumns.computeIfAbsent(tableKey, k -> new LinkedHashSet<>());
+            if (ev.getAfterFields() != null) {
+                ev.getAfterFields().keySet().forEach(c -> cols.add(c.toLowerCase(Locale.ROOT)));
+            }
+            if (ev.getBeforeFields() != null) {
+                ev.getBeforeFields().keySet().forEach(c -> cols.add(c.toLowerCase(Locale.ROOT)));
+            }
+        }
+        return Collections.unmodifiableMap(activeColumns);
+    }
+
+    public long countRecentEventsForTable(String tableName) {
+        if (tableName == null || tableName.isBlank()) {
+            return 0L;
+        }
+        String target = tableName.toLowerCase(Locale.ROOT);
+        return recentRowEvents.stream()
+                .filter(ev -> ev.getTable() != null && ev.getTable().equalsIgnoreCase(target))
+                .count();
     }
 
     public List<Map<String, Object>> getRecentEvents() {

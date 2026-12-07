@@ -910,6 +910,23 @@ body {
   color: #8b949e;
 }
 
+.sql-exc-trace-box {
+  background-color: rgba(13, 17, 23, 0.7);
+  border-left: 2px solid #f85149;
+  padding: 6px 9px;
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sql-exc-trace-line {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ff7b72;
+}
+
 .sql-exc-message {
   color: #ffdcd7;
   font-size: 12px;
@@ -948,6 +965,145 @@ body {
   padding: 0 4px;
   border-radius: 3px;
   border-bottom: 1px solid #f85149;
+}
+
+/* Amber Alert Boxes for Risky AST Queries (Day 23) */
+.ast-alerts-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ast-alert-box {
+  border-radius: 6px;
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ast-amber-warning {
+  background: linear-gradient(135deg, rgba(210, 153, 34, 0.16) 0%, rgba(187, 128, 9, 0.08) 100%);
+  border: 1px solid rgba(227, 179, 65, 0.5);
+  border-left: 4px solid #d29922;
+  color: #f2cc60;
+}
+
+.ast-amber-critical {
+  background: linear-gradient(135deg, rgba(210, 153, 34, 0.2) 0%, rgba(248, 81, 73, 0.14) 100%);
+  border: 1px solid rgba(240, 136, 62, 0.6);
+  border-left: 4px solid #f0883e;
+  color: #ffd33d;
+  box-shadow: 0 0 12px rgba(210, 153, 34, 0.14);
+}
+
+.ast-alert-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ast-alert-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ast-alert-icon {
+  font-size: 15px;
+}
+
+.ast-risk-pill {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  padding: 2px 7px;
+  border-radius: 10px;
+}
+
+.ast-risk-pill.risk-critical {
+  background-color: rgba(248, 81, 73, 0.25);
+  color: #ff7b72;
+  border: 1px solid rgba(248, 81, 73, 0.5);
+}
+
+.ast-risk-pill.risk-warning {
+  background-color: rgba(210, 153, 34, 0.25);
+  color: #e3b341;
+  border: 1px solid rgba(210, 153, 34, 0.5);
+}
+
+.ast-alert-heading {
+  font-size: 13px;
+  color: #ffd33d;
+}
+
+.ast-meta-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ast-meta-chip {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background-color: rgba(13, 17, 23, 0.65);
+  border: 1px solid rgba(227, 179, 65, 0.35);
+  color: #e6edf3;
+}
+
+.ast-meta-chip.ast-meta-col {
+  color: #ffd33d;
+  font-weight: 700;
+}
+
+.ast-alert-message {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #f6e3a1;
+}
+
+.ast-safe-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  background-color: rgba(46, 160, 67, 0.12);
+  border: 1px solid rgba(46, 160, 67, 0.35);
+  color: #7ee787;
+}
+
+.ast-traffic-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background-color: rgba(248, 81, 73, 0.28);
+  color: #ffdcd7;
+  border: 1px solid #f85149;
+  animation: pulse 1.6s infinite;
+}
+
+.ast-confirm-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  background-color: rgba(248, 81, 73, 0.15);
+  border: 1px solid rgba(248, 81, 73, 0.55);
+  color: #ffdcd7;
 }
 
 .empty-terminal-msg {

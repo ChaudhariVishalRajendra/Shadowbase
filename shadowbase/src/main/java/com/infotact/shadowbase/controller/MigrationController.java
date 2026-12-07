@@ -2,6 +2,8 @@ package com.infotact.shadowbase.controller;
 
 import com.infotact.shadowbase.dto.MigrationApplyRequest;
 import com.infotact.shadowbase.dto.MigrationApplyResponse;
+import com.infotact.shadowbase.dto.SqlAnalysisRequest;
+import com.infotact.shadowbase.dto.SqlAnalysisResponse;
 import com.infotact.shadowbase.entity.MigrationRecord;
 import com.infotact.shadowbase.service.MigrationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,6 +39,15 @@ public class MigrationController {
         log.info("REST: Received request to apply migration: {}", request.getSql());
         MigrationApplyResponse response = migrationService.applyMigration(request);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/analyze")
+    @Operation(summary = "Analyze SQL script via JSqlParser AST",
+               description = "Inspects the SQL migration using JSqlParser Abstract Syntax Tree (AST) before execution to detect destructive operations and syntax issues.")
+    @ApiResponse(responseCode = "200", description = "AST safety analysis result with risk level and warnings")
+    public ResponseEntity<SqlAnalysisResponse> analyzeMigration(@RequestBody SqlAnalysisRequest request) {
+        String sql = request != null ? request.getSql() : "";
+        return ResponseEntity.ok(migrationService.analyzeSqlWithAst(sql));
     }
 
     @GetMapping("/history/{sessionId}")
