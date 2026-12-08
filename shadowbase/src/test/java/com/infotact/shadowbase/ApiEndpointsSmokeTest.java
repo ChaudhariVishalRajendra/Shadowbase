@@ -50,6 +50,7 @@ class ApiEndpointsSmokeTest {
                 {"/api/v1/replay/errors", "200"},
                 {"/api/v1/replay/errors/1", "200"},
                 {"/api/v1/traffic/status", "200"},
+                {"/api/v1/migrations/history", "200"},
                 {"/api/v1/migrations/history/1", "200"},
                 {"/v3/api-docs", "200"},
                 {"/swagger-ui/index.html", "200"}

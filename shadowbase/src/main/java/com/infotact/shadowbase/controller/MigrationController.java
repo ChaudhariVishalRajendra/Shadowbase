@@ -50,6 +50,14 @@ public class MigrationController {
         return ResponseEntity.ok(migrationService.analyzeSqlWithAst(sql));
     }
 
+    @GetMapping("/history")
+    @Operation(summary = "Fetch all migration audit history",
+               description = "Retrieves all recorded migration audit logs across sandbox sessions, ordered newest first.")
+    @ApiResponse(responseCode = "200", description = "List of all recorded migration audit entries")
+    public ResponseEntity<List<MigrationRecord>> getAllHistory() {
+        return ResponseEntity.ok(migrationService.getAllHistory());
+    }
+
     @GetMapping("/history/{sessionId}")
     @Operation(summary = "Fetch migration execution history",
                description = "Retrieves all applied migrations and recorded execution metrics for a specific sandbox session.")

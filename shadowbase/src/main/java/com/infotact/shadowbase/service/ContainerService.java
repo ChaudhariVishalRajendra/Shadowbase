@@ -141,4 +141,11 @@ public class ContainerService {
     public Long getCurrentSessionId() {
         return (currentSession != null) ? currentSession.getId() : null;
     }
+
+    public Integer getMappedPort() {
+        if (activeContainer != null && activeContainer.isRunning()) {
+            return activeContainer.getFirstMappedPort();
+        }
+        return (currentSession != null) ? currentSession.getMappedPort() : null;
+    }
 }
