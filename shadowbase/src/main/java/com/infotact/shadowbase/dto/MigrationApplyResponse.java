@@ -17,6 +17,8 @@ public class MigrationApplyResponse {
     private Long sessionId;
     private String status;
     private Integer executionTimeMs;
+    private Integer statementsExecuted;
+    private Integer targetPort;
     private String errorMessage;
     private List<String> warnings;
 }

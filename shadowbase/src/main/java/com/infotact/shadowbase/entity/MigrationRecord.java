@@ -32,6 +32,15 @@ public class MigrationRecord {
     @Column(name = "execution_time_ms")
     private Integer executionTimeMs;
 
+    @Column(name = "statements_executed")
+    private Integer statementsExecuted;
+
+    @Column(name = "target_port")
+    private Integer targetPort;
+
+    @Column(name = "checksum", length = 64)
+    private String checksum;
+
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 

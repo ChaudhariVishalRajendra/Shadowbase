@@ -10,4 +10,6 @@ import java.util.List;
 public interface MigrationRecordRepository extends JpaRepository<MigrationRecord, Long> {
 
     List<MigrationRecord> findBySessionIdOrderByIdDesc(Long sessionId);
+
+    List<MigrationRecord> findAllByOrderByIdDesc();
 }

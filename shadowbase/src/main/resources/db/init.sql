@@ -20,3 +20,16 @@ CREATE TABLE IF NOT EXISTS orders (
     FOREIGN KEY (customer_id) REFERENCES customers(id)
 );
 
+CREATE TABLE IF NOT EXISTS migration_record (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    session_id BIGINT NOT NULL,
+    raw_sql TEXT NOT NULL,
+    status VARCHAR(30) NOT NULL,
+    execution_time_ms INT,
+    statements_executed INT,
+    target_port INT,
+    checksum VARCHAR(64),
+    error_message TEXT,
+    applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
