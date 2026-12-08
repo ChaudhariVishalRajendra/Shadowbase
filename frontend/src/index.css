@@ -1106,6 +1106,140 @@ body {
   color: #ffdcd7;
 }
 
+.exec-timer-pill {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background-color: rgba(88, 166, 255, 0.18);
+  border: 1px solid rgba(88, 166, 255, 0.55);
+  color: #79c0ff;
+}
+
+.exec-result-badge {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.exec-result-badge-success {
+  background-color: rgba(46, 160, 67, 0.22);
+  border: 1px solid rgba(63, 185, 80, 0.65);
+  color: #7ee787;
+}
+
+.exec-result-badge-failed {
+  background-color: rgba(248, 81, 73, 0.22);
+  border: 1px solid rgba(248, 81, 73, 0.6);
+  color: #ffa198;
+}
+
+.exec-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.exec-meta-chip {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background-color: rgba(13, 17, 23, 0.65);
+  border: 1px solid #30363d;
+  color: #c9d1d9;
+}
+
+.history-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.history-filter-group {
+  display: inline-flex;
+  background-color: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.history-filter-btn {
+  background: transparent;
+  border: none;
+  color: #8b949e;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.history-filter-btn:hover:not(:disabled) {
+  color: #e6edf3;
+}
+
+.history-filter-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.history-filter-active {
+  background-color: #1f6feb;
+  color: #ffffff;
+}
+
+.history-meta-sub {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10.5px;
+  color: #8b949e;
+}
+
+.history-error-note {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #ffa198;
+}
+
+.history-error-banner {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  background-color: rgba(248, 81, 73, 0.12);
+  border: 1px solid rgba(248, 81, 73, 0.4);
+  color: #ffa198;
+}
+
+.history-load-btn {
+  background-color: #21262d;
+  border: 1px solid #30363d;
+  color: #c9d1d9;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.history-load-btn:hover {
+  background-color: #30363d;
+  color: #ffffff;
+}
+
 .empty-terminal-msg {
   color: #6e7681;
   font-style: italic;

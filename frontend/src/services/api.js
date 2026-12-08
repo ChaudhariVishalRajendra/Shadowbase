@@ -153,12 +153,16 @@ export async function analyzeMigrationSql(sql, sessionId = null) {
 }
 
 /**
- * Fetches migration execution audit history for a session.
- * @param {number|string} sessionId
+ * Fetches migration execution audit history for a specific session, or all sessions when omitted.
+ * @param {number|string|null} sessionId
  * @returns {Promise<Array>} List of MigrationRecords
  */
-export async function getMigrationHistory(sessionId) {
-  const response = await fetch(`${API_BASE_URL}/migrations/history/${sessionId}`);
+export async function getMigrationHistory(sessionId = null) {
+  const url =
+    sessionId !== null && sessionId !== undefined && sessionId !== ""
+      ? `${API_BASE_URL}/migrations/history/${sessionId}`
+      : `${API_BASE_URL}/migrations/history`;
+  const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`Failed to fetch history: HTTP ${response.status}`);
   }
