@@ -14,6 +14,7 @@ export default function MigrationEditor({
   const isRunning = sandboxStatus === "RUNNING";
   const [backendAst, setBackendAst] = useState(null);
   const [confirmPending, setConfirmPending] = useState(false);
+  const [liveElapsedMs, setLiveElapsedMs] = useState(0);
 
   const presets = [
     {
@@ -58,6 +59,15 @@ export default function MigrationEditor({
       clearTimeout(timer);
     };
   }, [sqlScript, sessionId]);
+
+  useEffect(() => {
+    if (!isExecuting) return undefined;
+    const startedAt = performance.now();
+    const timer = setInterval(() => {
+      setLiveElapsedMs(Math.max(1, Math.round(performance.now() - startedAt)));
+    }, 40);
+    return () => clearInterval(timer);
+  }, [isExecuting]);
 
   const fallbackWarnings = useMemo(() => {
     if (!sqlScript) return [];
@@ -127,6 +137,7 @@ export default function MigrationEditor({
       return;
     }
     setConfirmPending(false);
+    setLiveElapsedMs(0);
     onExecuteMigration();
   };
 
@@ -143,8 +154,27 @@ export default function MigrationEditor({
   return (
     <div className="card editor-card">
       <div className="card-header">
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
           <h2 className="card-title">📝 Monaco SQL Migration Editor</h2>
+          {isExecuting ? (
+            <span className="exec-timer-pill">⏱ Running: {liveElapsedMs}ms</span>
+          ) : executionResult ? (
+            <span
+              className={`exec-result-badge ${
+                executionResult.status === "APPLIED"
+                  ? "exec-result-badge-success"
+                  : "exec-result-badge-failed"
+              }`}
+            >
+              {executionResult.status === "APPLIED"
+                ? `✓ Applied in ${executionResult.executionTimeMs ?? 0}ms`
+                : `✗ Failed${
+                    typeof executionResult.executionTimeMs === "number"
+                      ? ` in ${executionResult.executionTimeMs}ms`
+                      : ""
+                  }`}
+            </span>
+          ) : null}
         </div>
 
         <div style={{ display: "flex", gap: "8px" }}>
@@ -173,7 +203,7 @@ export default function MigrationEditor({
             disabled={!isRunning || isExecuting}
           >
             {isExecuting
-              ? "Executing DDL..."
+              ? `Executing (${liveElapsedMs}ms)...`
               : hasCriticalRisk
                 ? "⚠️ Execute Risky DDL"
                 : "⚡ Execute on Sandbox"}
@@ -303,12 +333,34 @@ export default function MigrationEditor({
             {executionResult.status === "APPLIED" ? "✅" : "❌"}
           </div>
           <div>
-            <strong>
-              {executionResult.status === "APPLIED"
-                ? `Migration Applied Successfully (${executionResult.executionTimeMs} ms)`
-                : "Migration Execution Failed"}
-            </strong>
-            <p style={{ margin: "2px 0 0", fontSize: "12px" }}>
+            <div className="exec-meta-row">
+              <strong>
+                {executionResult.status === "APPLIED"
+                  ? "Migration Applied Successfully"
+                  : "Migration Execution Failed"}
+              </strong>
+              <span
+                className={`exec-result-badge ${
+                  executionResult.status === "APPLIED"
+                    ? "exec-result-badge-success"
+                    : "exec-result-badge-failed"
+                }`}
+              >
+                {executionResult.status === "APPLIED"
+                  ? `Applied in ${executionResult.executionTimeMs ?? 0}ms`
+                  : `Failed in ${executionResult.executionTimeMs ?? 0}ms`}
+              </span>
+              {typeof executionResult.statementsExecuted === "number" && (
+                <span className="exec-meta-chip">
+                  {executionResult.statementsExecuted}{" "}
+                  {executionResult.statementsExecuted === 1 ? "stmt" : "stmts"}
+                </span>
+              )}
+              {executionResult.targetPort && (
+                <span className="exec-meta-chip">port: {executionResult.targetPort}</span>
+              )}
+            </div>
+            <p style={{ margin: "4px 0 0", fontSize: "12px" }}>
               {executionResult.errorMessage || "DDL committed to shadow MySQL container. Schema state updated."}
             </p>
             {executionResult.warnings && executionResult.warnings.length > 0 && (

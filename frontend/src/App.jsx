@@ -13,7 +13,6 @@ import {
   registerCdcConnector,
   getCdcConnectorStatus,
   applyMigration,
-  getMigrationHistory,
   seedMockTraffic,
   simulateTraffic,
   fetchSampleCdcEvents,
@@ -57,7 +56,7 @@ function App() {
   );
   const [isExecutingMigration, setIsExecutingMigration] = useState(false);
   const [migrationResult, setMigrationResult] = useState(null);
-  const [migrationHistory, setMigrationHistory] = useState([]);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
   const [throughput, setThroughput] = useState(0);
   const [isSimulatingTraffic, setIsSimulatingTraffic] = useState(false);
@@ -165,18 +164,6 @@ function App() {
     }
   }, []);
 
-  const refreshMigrationHistory = useCallback(async (sessionId) => {
-    if (!sessionId) return;
-    try {
-      const records = await getMigrationHistory(sessionId);
-      if (Array.isArray(records)) {
-        setMigrationHistory(records);
-      }
-    } catch {
-      // History endpoint unavailable
-    }
-  }, []);
-
   const checkHealth = useCallback(async () => {
     try {
       const data = await checkBackendHealth();
@@ -226,7 +213,7 @@ function App() {
           });
           addLog(`Found existing container already running on port ${data.mappedPort}`);
           await refreshMetrics();
-          await refreshMigrationHistory(data.sessionId);
+          setHistoryRefreshKey((prev) => prev + 1);
           await loadPersistedReplayErrors(data.sessionId);
         }
       } catch {
@@ -237,7 +224,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [checkHealth, refreshMetrics, checkCdcCluster, refreshMigrationHistory, loadPersistedReplayErrors, addLog]);
+  }, [checkHealth, refreshMetrics, checkCdcCluster, loadPersistedReplayErrors, addLog]);
 
   useEffect(() => {
     if (!isStreamingCdc) return undefined;
@@ -297,6 +284,7 @@ function App() {
     }
 
     const activeSessionId = containerDetails.sessionId || 1;
+    const startedAt = performance.now();
     setIsExecutingMigration(true);
     addLog(`Executing DDL migration on sandbox (Session #${activeSessionId})...`);
 
@@ -314,10 +302,12 @@ function App() {
       }
 
       refreshMetrics();
-      refreshMigrationHistory(activeSessionId);
+      setHistoryRefreshKey((prev) => prev + 1);
     } catch (err) {
       setMigrationResult({
         status: "FAILED",
+        executionTimeMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        statementsExecuted: 0,
         errorMessage: err.message,
       });
       addLog(`ERROR executing migration: ${err.message}`);
@@ -405,7 +395,7 @@ function App() {
       addLog(`SUCCESS: Container launched! ID: ${shortId}, Mapped Port: ${data.mappedPort}`);
       addLog("SCHEMA: Baseline tables ('customers', 'orders') seeded into 'sample_shop'.");
       refreshMetrics();
-      refreshMigrationHistory(data.sessionId);
+      setHistoryRefreshKey((prev) => prev + 1);
     } catch (err) {
       setSandboxStatus("FAILED");
       setContainerDetails((prev) => ({
@@ -629,7 +619,11 @@ function App() {
           executionResult={migrationResult}
         />
 
-        <MigrationHistoryTable history={migrationHistory} />
+        <MigrationHistoryTable
+          sessionId={containerDetails.sessionId}
+          refreshTrigger={historyRefreshKey}
+          onSelectSql={setSqlScript}
+        />
 
         <ErrorTerminal
           logs={logs}
