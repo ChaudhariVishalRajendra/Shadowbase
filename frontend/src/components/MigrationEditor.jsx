@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from "react";
-import { analyzeMigrationSql } from "../services/api";
+import { analyzeMigrationSql, exportValidatedMigrationSql } from "../services/api";
 
 export default function MigrationEditor({
   sqlScript = "-- DDL Migration Script\nALTER TABLE customers ADD COLUMN status VARCHAR(20) DEFAULT 'ACTIVE';",
@@ -15,6 +15,8 @@ export default function MigrationEditor({
   const [backendAst, setBackendAst] = useState(null);
   const [confirmPending, setConfirmPending] = useState(false);
   const [liveElapsedMs, setLiveElapsedMs] = useState(0);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState(null);
 
   const presets = [
     {
@@ -128,6 +130,7 @@ export default function MigrationEditor({
 
   const handleScriptChange = (nextSql) => {
     setConfirmPending(false);
+    setExportFeedback(null);
     setSqlScript(nextSql);
   };
 
@@ -141,14 +144,43 @@ export default function MigrationEditor({
     onExecuteMigration();
   };
 
-  const handleExportScript = () => {
-    const blob = new Blob([sqlScript], { type: "text/plain;charset=utf-8" });
+  const triggerFileDownload = (blob, filename) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `shadowbase_migration_${Date.now()}.sql`;
+    link.download = filename;
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportScript = async () => {
+    if (!sqlScript || !sqlScript.trim()) {
+      setExportFeedback({ type: "error", message: "Enter a SQL script before downloading." });
+      return;
+    }
+    setIsExporting(true);
+    try {
+      const { blob, filename, riskLevel } = await exportValidatedMigrationSql(sqlScript, sessionId);
+      triggerFileDownload(blob, filename);
+      setExportFeedback({
+        type: "success",
+        message: `Downloaded ${filename}${riskLevel ? ` (${riskLevel} risk)` : ""}`,
+      });
+    } catch (err) {
+      if (err.statusCode && err.statusCode >= 400 && err.statusCode < 500) {
+        setExportFeedback({ type: "error", message: err.message });
+      } else {
+        const fallbackFilename = `shadowbase_migration_${Date.now()}.sql`;
+        const fallbackBlob = new Blob([sqlScript], { type: "application/sql;charset=utf-8" });
+        triggerFileDownload(fallbackBlob, fallbackFilename);
+        setExportFeedback({
+          type: "warning",
+          message: `Backend offline — downloaded local draft (${fallbackFilename})`,
+        });
+      }
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -189,8 +221,9 @@ export default function MigrationEditor({
             className="btn btn-secondary"
             style={{ padding: "4px 10px", fontSize: "12px" }}
             onClick={handleExportScript}
+            disabled={isExporting || !sqlScript?.trim()}
           >
-            💾 Export .sql
+            {isExporting ? "Validating..." : "💾 Export .sql"}
           </button>
           <button
             className="btn btn-primary"
@@ -372,15 +405,41 @@ export default function MigrationEditor({
         </div>
       )}
 
+      {exportFeedback && (
+        <div className={`export-feedback-strip export-feedback-${exportFeedback.type}`}>
+          <span>
+            {exportFeedback.type === "success"
+              ? "✅"
+              : exportFeedback.type === "error"
+                ? "❌"
+                : "⚠️"}
+          </span>
+          <span>{exportFeedback.message}</span>
+        </div>
+      )}
+
       <div className="editor-footer">
-        <span style={{ fontSize: "12px", color: isRunning ? "#3fb950" : "#8b949e" }}>
-          🎯 Target: {isRunning ? `Ephemeral MySQL (Port ${mappedPort})` : "Awaiting Sandbox Launch"}
-        </span>
-        <span style={{ fontSize: "11px", color: "#8b949e" }}>
-          {backendAst
-            ? `AST: JSqlParser (${backendAst.statementType}${backendAst.targetTable ? ` • ${backendAst.targetTable}` : ""})`
-            : "Syntax: MySQL 8.0 DDL • Safety Parser Active"}
-        </span>
+        <div className="editor-footer-meta">
+          <span style={{ fontSize: "12px", color: isRunning ? "#3fb950" : "#8b949e" }}>
+            🎯 Target: {isRunning ? `Ephemeral MySQL (Port ${mappedPort})` : "Awaiting Sandbox Launch"}
+          </span>
+          <span style={{ fontSize: "11px", color: "#8b949e" }}>
+            {backendAst
+              ? `AST: JSqlParser (${backendAst.statementType}${backendAst.targetTable ? ` • ${backendAst.targetTable}` : ""})`
+              : "Syntax: MySQL 8.0 DDL • Safety Parser Active"}
+          </span>
+        </div>
+
+        <button
+          id="download-sql-script-btn"
+          type="button"
+          className="btn btn-download-sql"
+          onClick={handleExportScript}
+          disabled={isExporting || !sqlScript?.trim()}
+          title="Validate SQL syntax via JSqlParser and download formatted .sql file"
+        >
+          {isExporting ? "⏳ Validating Script..." : "⬇️ Download .sql Script"}
+        </button>
       </div>
     </div>
   );
