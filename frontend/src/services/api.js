@@ -170,6 +170,38 @@ export async function getMigrationHistory(sessionId = null) {
 }
 
 /**
+ * Validates and exports the SQL migration script from the backend as a clean .sql file.
+ * @param {string} sql
+ * @param {number|string|null} sessionId
+ * @returns {Promise<{blob: Blob, filename: string, riskLevel: string|null, checksum: string|null}>}
+ */
+export async function exportValidatedMigrationSql(sql, sessionId = null) {
+  const response = await fetch(`${API_BASE_URL}/migrations/export`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionId, sql }),
+  });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const err = new Error(
+      payload?.errorMessage || payload?.message || `Export validation failed: HTTP ${response.status}`
+    );
+    err.statusCode = response.status;
+    throw err;
+  }
+
+  const disposition = response.headers.get("Content-Disposition") || "";
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const filename = match?.[1] || `shadowbase_validated_migration_${Date.now()}.sql`;
+  const riskLevel = response.headers.get("X-ShadowBase-Risk-Level");
+  const checksum = response.headers.get("X-ShadowBase-Checksum");
+  const blob = await response.blob();
+
+  return { blob, filename, riskLevel, checksum };
+}
+
+/**
  * Seeds initial bulk transactions into Mock Production MySQL.
  * @returns {Promise<Object>}
  */
