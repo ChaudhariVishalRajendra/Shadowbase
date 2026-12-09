@@ -20,9 +20,12 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.NoSuchElementException;
 
 @Service
 @Slf4j
@@ -279,5 +282,94 @@ public class MigrationService {
 
     public SqlAnalysisResponse analyzeSqlWithAst(String sql) {
         return sqlAnalysisService.analyze(sql);
+    }
+
+    public ValidatedMigrationExport exportValidatedMigration(String rawSql, Long sessionId) {
+        if (rawSql == null || rawSql.isBlank()) {
+            throw new IllegalArgumentException("Cannot export an empty SQL migration script.");
+        }
+
+        SqlAnalysisResponse ast = sqlAnalysisService.analyze(rawSql);
+        if (!ast.isValidSyntax()) {
+            throw new IllegalArgumentException(
+                    "SQL syntax validation failed: " + (ast.getSyntaxError() != null ? ast.getSyntaxError() : "Invalid SQL"));
+        }
+
+        List<String> statements = splitExecutableStatements(rawSql);
+        if (statements.isEmpty()) {
+            throw new IllegalArgumentException("No executable SQL statements found to export.");
+        }
+
+        return formatValidatedSqlDocument(rawSql, statements, ast, sessionId, null);
+    }
+
+    public ValidatedMigrationExport exportRecordedMigration(Long migrationId) {
+        MigrationRecord record = migrationRecordRepository.findById(migrationId)
+                .orElseThrow(() -> new NoSuchElementException("Migration record not found: " + migrationId));
+        SqlAnalysisResponse ast = sqlAnalysisService.analyze(record.getRawSql());
+        List<String> statements = splitExecutableStatements(record.getRawSql());
+        return formatValidatedSqlDocument(
+                record.getRawSql(), statements, ast, record.getSessionId(), record.getId());
+    }
+
+    private ValidatedMigrationExport formatValidatedSqlDocument(
+            String rawSql,
+            List<String> statements,
+            SqlAnalysisResponse ast,
+            Long sessionId,
+            Long migrationId) {
+        String checksum = computeSqlChecksum(rawSql);
+        String riskLevel = ast != null && ast.getRiskLevel() != null ? ast.getRiskLevel() : "LOW";
+        String targetTable = ast != null && ast.getTargetTable() != null ? ast.getTargetTable() : "N/A";
+        String stmtType = ast != null && ast.getStatementType() != null ? ast.getStatementType() : "SQL";
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+        String fileTimestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+
+        StringBuilder doc = new StringBuilder();
+        doc.append("-- ======================================================================\n");
+        doc.append("-- ShadowBase Validated Migration Script\n");
+        if (migrationId != null) {
+            doc.append("-- Migration Record ID : ").append(migrationId).append('\n');
+        }
+        doc.append("-- Session ID          : ").append(sessionId != null ? sessionId : "N/A").append('\n');
+        doc.append("-- Generated At        : ").append(timestamp).append('\n');
+        doc.append("-- Target Table        : ").append(targetTable).append('\n');
+        doc.append("-- AST Statement Type  : ").append(stmtType).append('\n');
+        doc.append("-- AST Risk Level      : ").append(riskLevel).append('\n');
+        doc.append("-- Statements Count    : ").append(statements.size()).append('\n');
+        if (checksum != null) {
+            doc.append("-- SHA-256 Checksum    : ").append(checksum).append('\n');
+        }
+        if (ast != null && ast.getWarnings() != null && !ast.getWarnings().isEmpty()) {
+            for (SqlAnalysisResponse.AstWarning warning : ast.getWarnings()) {
+                doc.append("-- AST Advisory [").append(warning.getLevel()).append("]: ")
+                        .append(warning.getTitle()).append('\n');
+            }
+        }
+        doc.append("-- ======================================================================\n\n");
+
+        String cleanedSql = rawSql.replaceAll("(?m)^\\s*--.*\\R?", "").trim();
+        if (cleanedSql.isEmpty()) {
+            cleanedSql = String.join(";\n\n", statements);
+        }
+        if (!cleanedSql.endsWith(";")) {
+            cleanedSql = cleanedSql + ";";
+        }
+        doc.append(cleanedSql).append('\n');
+
+        String filename = migrationId != null
+                ? String.format("shadowbase_migration_%d_%s.sql", migrationId, fileTimestamp)
+                : String.format("shadowbase_validated_migration_%s.sql", fileTimestamp);
+
+        return new ValidatedMigrationExport(filename, doc.toString(), riskLevel, checksum, statements.size());
+    }
+
+    public record ValidatedMigrationExport(
+            String filename,
+            String content,
+            String riskLevel,
+            String checksum,
+            int statementCount
+    ) {
     }
 }
