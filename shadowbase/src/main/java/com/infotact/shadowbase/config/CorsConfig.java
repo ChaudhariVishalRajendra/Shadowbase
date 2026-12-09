@@ -13,6 +13,12 @@ public class CorsConfig implements WebMvcConfigurer {
                 .allowedOriginPatterns("http://localhost:*", "http://127.0.0.1:*")
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD", "PATCH")
                 .allowedHeaders("*")
+                .exposedHeaders(
+                        "Content-Disposition",
+                        "X-ShadowBase-Risk-Level",
+                        "X-ShadowBase-Statement-Count",
+                        "X-ShadowBase-Checksum"
+                )
                 .allowCredentials(true)
                 .maxAge(3600);
     }
