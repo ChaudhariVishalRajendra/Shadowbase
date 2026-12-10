@@ -33,6 +33,8 @@ function App() {
   });
 
   const [isLoading, setIsLoading] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
+  const [layoutMode, setLayoutMode] = useState("STANDARD");
 
   const [cdcStatus, setCdcStatus] = useState("CONFIGURED");
   const [cdcDetails] = useState({
@@ -194,6 +196,24 @@ function App() {
     }
   }, [addLog]);
 
+  const handlePingBackend = async () => {
+    setPendingAction("PING");
+    try {
+      await checkHealth();
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const handleProbeCdcCluster = async () => {
+    setPendingAction("CDC_CHECK");
+    try {
+      await checkCdcCluster();
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
   useEffect(() => {
     let active = true;
     const initDashboard = async () => {
@@ -317,6 +337,7 @@ function App() {
   };
 
   const handleRegisterConnector = async () => {
+    setPendingAction("CDC_REGISTER");
     addLog("Sending registration request for Debezium MySQL connector...");
     try {
       const res = await registerCdcConnector();
@@ -328,6 +349,8 @@ function App() {
       }
     } catch (err) {
       addLog(`ERROR: Failed to register connector (${err.message})`);
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -337,6 +360,7 @@ function App() {
   };
 
   const handleSeedTraffic = async () => {
+    setPendingAction("SEED");
     addLog("Seeding Mock Production MySQL (Port 3307) with realistic customer transactions...");
     try {
       const res = await seedMockTraffic();
@@ -350,6 +374,8 @@ function App() {
       refreshMetrics();
     } catch (err) {
       addLog(`ERROR: Failed to seed mock data (${err.message})`);
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -447,11 +473,38 @@ function App() {
         </div>
 
         <div className="status-badge-group" style={{ alignItems: "center", flexWrap: "wrap" }}>
+          <div className="layout-toggle-group" role="group" aria-label="Dashboard layout mode">
+            <button
+              type="button"
+              className={`layout-toggle-btn ${layoutMode === "STANDARD" ? "layout-toggle-active" : ""}`}
+              onClick={() => setLayoutMode("STANDARD")}
+              title="Focused single-column dashboard layout (860px)"
+            >
+              ☰ Focused
+            </button>
+            <button
+              type="button"
+              className={`layout-toggle-btn ${layoutMode === "WIDE" ? "layout-toggle-active" : ""}`}
+              onClick={() => setLayoutMode("WIDE")}
+              title="Wide side-by-side 2-column workspace layout (1360px)"
+            >
+              ⊞ Wide
+            </button>
+            <button
+              type="button"
+              className={`layout-toggle-btn ${layoutMode === "COMPACT" ? "layout-toggle-active" : ""}`}
+              onClick={() => setLayoutMode("COMPACT")}
+              title="Compact mobile-width stacked layout (560px)"
+            >
+              📱 Compact
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={handleErrorBadgeClick}
             className={`error-badge-btn ${totalErrorAlerts > 0 ? "error-badge-alert" : ""}`}
-            title="Filter terminal to view SQL & system errors"
+            title="Jump to Error Terminal and filter to SQL & system errors"
           >
             <span>{totalErrorAlerts > 0 ? "🚨" : "🔔"}</span>
             <span>Errors</span>
@@ -461,169 +514,223 @@ function App() {
             href="http://localhost:8080/swagger-ui/index.html"
             target="_blank"
             rel="noopener noreferrer"
-            title="Open OpenAPI 3.0 Swagger UI in new tab"
+            title="Open OpenAPI 3.0 Swagger UI documentation in a new tab"
             className="pill pill-blue"
             style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "6px" }}
           >
             ⚡ Swagger API Docs
           </a>
-          <span className={`pill ${backendStatus === "ONLINE" ? "pill-green" : "pill-red"}`}>
+          <span
+            className={`pill ${backendStatus === "ONLINE" ? "pill-green" : "pill-red"}`}
+            title="Spring Boot backend health status on port 8080"
+          >
             Backend: {backendStatus}
           </span>
-          <span className={`pill ${sandboxStatus === "RUNNING" ? "pill-green" : "pill-gray"}`}>
+          <span
+            className={`pill ${sandboxStatus === "RUNNING" ? "pill-green" : "pill-gray"}`}
+            title={
+              containerDetails.mappedPort
+                ? `Testcontainers MySQL 8.0 active on port ${containerDetails.mappedPort}`
+                : "Ephemeral Testcontainers MySQL 8.0 status"
+            }
+          >
             Sandbox: {sandboxStatus}
           </span>
-          <span className={`pill ${cdcStatus === "ONLINE" ? "pill-blue" : "pill-gray"}`}>
+          <span
+            className={`pill ${cdcStatus === "ONLINE" ? "pill-blue" : "pill-gray"}`}
+            title="Debezium Connect + Kafka CDC streaming pipeline status"
+          >
             CDC Pipeline: {cdcStatus}
           </span>
         </div>
       </header>
 
-      <main className="content">
+      <main
+        className={`content ${
+          layoutMode === "WIDE"
+            ? "content-wide"
+            : layoutMode === "COMPACT"
+              ? "content-compact"
+              : ""
+        }`}
+      >
         <MetricsCards
           metrics={metrics}
           targetDatabase="sample_shop"
           isLiveStreaming={isStreamingCdc}
         />
 
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">📦 Ephemeral MySQL Sandbox (Testcontainers)</h2>
+        <div className={layoutMode === "WIDE" ? "workspace-grid" : "workspace-stack"}>
+          <div className="card">
+            <div className="card-header">
+              <h2 className="card-title">📦 Ephemeral MySQL Sandbox (Testcontainers)</h2>
+            </div>
+
+            <p className="card-desc">
+              Spins up an isolated MySQL 8.0 Docker container on demand, 
+              binds it to a dynamic free port, and seeds the <code>sample_shop</code> baseline schema.
+            </p>
+
+            <div className="info-grid">
+              <div className="info-box" title="Current Testcontainers MySQL container lifecycle state">
+                <span className="info-label">SANDBOX STATUS</span>
+                <span className={`info-val ${sandboxStatus === "RUNNING" ? "text-green" : "text-gray"}`}>
+                  {sandboxStatus}
+                </span>
+              </div>
+
+              <div className="info-box" title="Random free host port mapped by Docker to MySQL 3306">
+                <span className="info-label">DYNAMIC PORT</span>
+                <span className="info-val font-mono">
+                  {containerDetails.mappedPort ? containerDetails.mappedPort : "Not Bound"}
+                </span>
+              </div>
+
+              <div className="info-box" title="Target database schema seeded inside the ephemeral container">
+                <span className="info-label">TARGET DATABASE</span>
+                <span className="info-val font-mono">sample_shop</span>
+              </div>
+
+              <div
+                className="info-box"
+                title={containerDetails.containerId || "No container ID assigned yet"}
+              >
+                <span className="info-label">CONTAINER ID</span>
+                <span className="info-val font-mono" style={{ fontSize: "12px" }}>
+                  {containerDetails.containerId ? containerDetails.containerId.substring(0, 16) + "..." : "None"}
+                </span>
+              </div>
+            </div>
+
+            <div className="actions">
+              {sandboxStatus !== "RUNNING" ? (
+                <button
+                  className="btn btn-primary"
+                  onClick={handleStartContainer}
+                  disabled={isLoading || backendStatus !== "ONLINE"}
+                  title="Provision a fresh MySQL 8.0 Docker sandbox and seed sample_shop tables"
+                >
+                  {sandboxStatus === "STARTING" && (
+                    <span className="btn-spinner" aria-hidden="true" />
+                  )}
+                  <span>
+                    {sandboxStatus === "STARTING" ? "Spinning Up Docker..." : "🚀 Launch Sandbox Container"}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  className="btn btn-danger"
+                  onClick={handleStopContainer}
+                  disabled={isLoading}
+                  title="Stop and remove the running Testcontainers MySQL container"
+                >
+                  {sandboxStatus === "STOPPING" && (
+                    <span className="btn-spinner" aria-hidden="true" />
+                  )}
+                  <span>
+                    {sandboxStatus === "STOPPING" ? "Stopping..." : "🛑 Terminate Sandbox Container"}
+                  </span>
+                </button>
+              )}
+
+              <button
+                className="btn btn-secondary"
+                onClick={handlePingBackend}
+                disabled={isLoading || pendingAction === "PING"}
+                title="Verify Spring Boot backend /api/v1/health availability"
+              >
+                {pendingAction === "PING" && <span className="btn-spinner" aria-hidden="true" />}
+                <span>{pendingAction === "PING" ? "Pinging..." : "🔄 Ping Backend"}</span>
+              </button>
+            </div>
+
+            {containerDetails.message && (
+              <div className="status-note">
+                <strong>Status:</strong> {containerDetails.message}
+              </div>
+            )}
           </div>
 
-          <p className="card-desc">
-            Spins up an isolated MySQL 8.0 Docker container on demand, 
-            binds it to a dynamic free port, and seeds the <code>sample_shop</code> baseline schema.
-          </p>
-
-          <div className="info-grid">
-            <div className="info-box">
-              <span className="info-label">SANDBOX STATUS</span>
-              <span className={`info-val ${sandboxStatus === "RUNNING" ? "text-green" : "text-gray"}`}>
-                {sandboxStatus}
-              </span>
+          <div className="card">
+            <div className="card-header">
+              <h2 className="card-title">📡 Mock CDC Pipeline (Kafka & Debezium)</h2>
             </div>
 
-            <div className="info-box">
-              <span className="info-label">DYNAMIC PORT</span>
-              <span className="info-val font-mono">
-                {containerDetails.mappedPort ? containerDetails.mappedPort : "Not Bound"}
-              </span>
+            <p className="card-desc">
+              Orchestrates Mock Production MySQL (Port 3307 with ROW binlog), Zookeeper (2181), 
+              Apache Kafka (9092), and Debezium Connect (8083).
+            </p>
+
+            <div className="info-grid">
+              <div className="info-box" title="Source MySQL 8.0 container configured with ROW binlog streaming">
+                <span className="info-label">MOCK PROD MYSQL</span>
+                <span className="info-val font-mono">Port {cdcDetails.mockDbPort} (ROW Binlog)</span>
+              </div>
+
+              <div className="info-box" title="Apache Kafka broker receiving Debezium binlog events">
+                <span className="info-label">KAFKA BROKER</span>
+                <span className="info-val font-mono">localhost:{cdcDetails.kafkaPort}</span>
+              </div>
+
+              <div className="info-box" title="Debezium Kafka Connect REST endpoint">
+                <span className="info-label">DEBEZIUM CONNECT</span>
+                <span className="info-val font-mono">localhost:{cdcDetails.debeziumPort}</span>
+              </div>
+
+              <div className="info-box" title="Kafka topic subscribed by ShadowBase CDC Replay Consumer">
+                <span className="info-label">STREAMING CDC TOPIC</span>
+                <span className="info-val font-mono" style={{ fontSize: "11px" }}>
+                  {cdcDetails.cdcTopic}
+                </span>
+              </div>
             </div>
 
-            <div className="info-box">
-              <span className="info-label">TARGET DATABASE</span>
-              <span className="info-val font-mono">sample_shop</span>
-            </div>
+            <div className="actions">
+              <button
+                className="btn btn-secondary"
+                onClick={handleProbeCdcCluster}
+                disabled={isLoading || pendingAction === "CDC_CHECK"}
+                title="Check Debezium Connect connector health on localhost:8083"
+              >
+                {pendingAction === "CDC_CHECK" && <span className="btn-spinner" aria-hidden="true" />}
+                <span>
+                  {pendingAction === "CDC_CHECK" ? "Checking..." : "🔍 Ping Debezium Connect (:8083)"}
+                </span>
+              </button>
 
-            <div className="info-box">
-              <span className="info-label">CONTAINER ID</span>
-              <span className="info-val font-mono" style={{ fontSize: "12px" }}>
-                {containerDetails.containerId ? containerDetails.containerId.substring(0, 16) + "..." : "None"}
-              </span>
-            </div>
-          </div>
-
-          <div className="actions">
-            {sandboxStatus !== "RUNNING" ? (
               <button
                 className="btn btn-primary"
-                onClick={handleStartContainer}
-                disabled={isLoading || backendStatus !== "ONLINE"}
+                onClick={handleRegisterConnector}
+                disabled={isLoading || pendingAction === "CDC_REGISTER"}
+                title="Register mock-mysql-connector with Debezium Connect to capture row changes"
               >
-                {sandboxStatus === "STARTING" ? "Spinning Up Docker..." : "🚀 Launch Sandbox Container"}
+                {pendingAction === "CDC_REGISTER" && <span className="btn-spinner" aria-hidden="true" />}
+                <span>
+                  {pendingAction === "CDC_REGISTER" ? "Registering..." : "🚀 Register Debezium Connector"}
+                </span>
               </button>
-            ) : (
-              <button
-                className="btn btn-danger"
-                onClick={handleStopContainer}
-                disabled={isLoading}
-              >
-                {sandboxStatus === "STOPPING" ? "Stopping..." : "🛑 Terminate Sandbox Container"}
-              </button>
-            )}
-
-            <button className="btn btn-secondary" onClick={checkHealth} disabled={isLoading}>
-              🔄 Ping Backend
-            </button>
-          </div>
-
-          {containerDetails.message && (
-            <div className="status-note">
-              <strong>Status:</strong> {containerDetails.message}
             </div>
-          )}
-        </div>
-
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">📡 Mock CDC Pipeline (Kafka & Debezium)</h2>
-          </div>
-
-          <p className="card-desc">
-            Orchestrates Mock Production MySQL (Port 3307 with ROW binlog), Zookeeper (2181), 
-            Apache Kafka (9092), and Debezium Connect (8083).
-          </p>
-
-          <div className="info-grid">
-            <div className="info-box">
-              <span className="info-label">MOCK PROD MYSQL</span>
-              <span className="info-val font-mono">Port {cdcDetails.mockDbPort} (ROW Binlog)</span>
-            </div>
-
-            <div className="info-box">
-              <span className="info-label">KAFKA BROKER</span>
-              <span className="info-val font-mono">localhost:{cdcDetails.kafkaPort}</span>
-            </div>
-
-            <div className="info-box">
-              <span className="info-label">DEBEZIUM CONNECT</span>
-              <span className="info-val font-mono">localhost:{cdcDetails.debeziumPort}</span>
-            </div>
-
-            <div className="info-box">
-              <span className="info-label">STREAMING CDC TOPIC</span>
-              <span className="info-val font-mono" style={{ fontSize: "11px" }}>
-                {cdcDetails.cdcTopic}
-              </span>
-            </div>
-          </div>
-
-          <div className="actions">
-            <button
-              className="btn btn-secondary"
-              onClick={checkCdcCluster}
-              disabled={isLoading}
-            >
-              🔍 Ping Debezium Connect (:8083)
-            </button>
-
-            <button
-              className="btn btn-primary"
-              onClick={handleRegisterConnector}
-              disabled={isLoading}
-            >
-              🚀 Register Debezium Connector
-            </button>
           </div>
         </div>
 
-        <MigrationEditor
-          sqlScript={sqlScript}
-          setSqlScript={setSqlScript}
-          sandboxStatus={sandboxStatus}
-          mappedPort={containerDetails.mappedPort}
-          sessionId={containerDetails.sessionId}
-          onExecuteMigration={handleExecuteMigration}
-          isExecuting={isExecutingMigration}
-          executionResult={migrationResult}
-        />
+        <div className={layoutMode === "WIDE" ? "workspace-grid" : "workspace-stack"}>
+          <MigrationEditor
+            sqlScript={sqlScript}
+            setSqlScript={setSqlScript}
+            sandboxStatus={sandboxStatus}
+            mappedPort={containerDetails.mappedPort}
+            sessionId={containerDetails.sessionId}
+            onExecuteMigration={handleExecuteMigration}
+            isExecuting={isExecutingMigration}
+            executionResult={migrationResult}
+          />
 
-        <MigrationHistoryTable
-          sessionId={containerDetails.sessionId}
-          refreshTrigger={historyRefreshKey}
-          onSelectSql={setSqlScript}
-        />
+          <MigrationHistoryTable
+            sessionId={containerDetails.sessionId}
+            refreshTrigger={historyRefreshKey}
+            onSelectSql={setSqlScript}
+          />
+        </div>
 
         <ErrorTerminal
           logs={logs}
@@ -633,6 +740,7 @@ function App() {
           throughput={throughput}
           onSeedTraffic={handleSeedTraffic}
           onSimulateTraffic={handleSimulateTraffic}
+          isSeeding={pendingAction === "SEED"}
           isSimulating={isSimulatingTraffic}
           isStreamingCdc={isStreamingCdc}
           onToggleCdcStream={handleToggleCdcStream}

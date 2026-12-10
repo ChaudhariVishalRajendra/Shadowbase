@@ -32,10 +32,11 @@ export async function startSandbox(sessionName = "Migration-Session-1") {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sessionName }),
   });
+  const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(`Failed to start sandbox: HTTP ${response.status}`);
+    throw new Error(payload?.message || payload?.errorMessage || `Failed to start sandbox: HTTP ${response.status}`);
   }
-  return response.json();
+  return payload;
 }
 
 /**
@@ -192,8 +193,14 @@ export async function exportValidatedMigrationSql(sql, sessionId = null) {
   }
 
   const disposition = response.headers.get("Content-Disposition") || "";
-  const match = disposition.match(/filename="?([^";]+)"?/i);
-  const filename = match?.[1] || `shadowbase_validated_migration_${Date.now()}.sql`;
+  const utf8Match = disposition.match(/filename\*=(?:UTF-8'')?([^;\n]+)/i);
+  const plainMatch = disposition.match(/filename="?([^";]+)"?/i);
+  let filename = `shadowbase_validated_migration_${Date.now()}.sql`;
+  if (utf8Match?.[1]) {
+    filename = decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ""));
+  } else if (plainMatch?.[1] && !plainMatch[1].startsWith("=?")) {
+    filename = plainMatch[1].trim();
+  }
   const riskLevel = response.headers.get("X-ShadowBase-Risk-Level");
   const checksum = response.headers.get("X-ShadowBase-Checksum");
   const blob = await response.blob();

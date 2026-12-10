@@ -108,8 +108,10 @@ export default function MigrationHistoryTable({
             style={{ padding: "4px 10px", fontSize: "12px" }}
             onClick={handleManualRefresh}
             disabled={isRefreshing}
+            title="Fetch latest migration_record audit entries from backend"
           >
-            {isRefreshing ? "Refreshing..." : "↻ Refresh"}
+            {isRefreshing && <span className="btn-spinner" aria-hidden="true" />}
+            <span>{isRefreshing ? "Refreshing..." : "↻ Refresh"}</span>
           </button>
         </div>
       </div>
