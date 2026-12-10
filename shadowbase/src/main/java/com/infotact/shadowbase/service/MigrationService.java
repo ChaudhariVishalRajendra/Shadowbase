@@ -246,7 +246,7 @@ public class MigrationService {
         List<String> statements = new ArrayList<>();
         try {
             Statements parsed = CCJSqlParserUtil.parseStatements(rawSql);
-            for (net.sf.jsqlparser.statement.Statement st : parsed.getStatements()) {
+            for (net.sf.jsqlparser.statement.Statement st : parsed) {
                 if (st != null) {
                     String text = st.toString().trim();
                     if (!text.isEmpty()) {

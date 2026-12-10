@@ -54,8 +54,10 @@ class MigrationExportControllerTest {
         assertTrue(res.getHeaders().getContentType().toString().contains("application/sql"));
         assertNotNull(res.getHeaders().getContentDisposition().getFilename());
         assertTrue(res.getHeaders().getContentDisposition().getFilename().endsWith(".sql"));
+        assertFalse(res.getHeaders().getContentDisposition().toString().contains("=?UTF-8"));
         assertEquals("LOW", res.getHeaders().getFirst("X-ShadowBase-Risk-Level"));
         assertEquals("2", res.getHeaders().getFirst("X-ShadowBase-Statement-Count"));
+        assertTrue(res.getHeaders().getAccessControlExposeHeaders().contains("Content-Disposition"));
 
         String checksum = res.getHeaders().getFirst("X-ShadowBase-Checksum");
         assertNotNull(checksum);
