@@ -81,7 +81,7 @@ public class SqlAnalysisService {
 
         try {
             Statements parsed = CCJSqlParserUtil.parseStatements(sql);
-            for (Statement astStmt : parsed.getStatements()) {
+            for (Statement astStmt : parsed) {
                 if (astStmt instanceof Alter alter) {
                     statementType = "ALTER_TABLE";
                     targetTable = alter.getTable() != null ? alter.getTable().getName() : null;

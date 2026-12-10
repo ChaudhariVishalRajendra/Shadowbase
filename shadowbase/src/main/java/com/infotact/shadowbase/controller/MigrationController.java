@@ -27,7 +27,16 @@ import java.util.NoSuchElementException;
 
 @RestController
 @RequestMapping("/api/v1/migrations")
-@CrossOrigin(origins = {"http://localhost:5173", "http://127.0.0.1:5173"}, allowCredentials = "true")
+@CrossOrigin(
+        origins = {"http://localhost:5173", "http://127.0.0.1:5173"},
+        allowCredentials = "true",
+        exposedHeaders = {
+                "Content-Disposition",
+                "X-ShadowBase-Risk-Level",
+                "X-ShadowBase-Statement-Count",
+                "X-ShadowBase-Checksum"
+        }
+)
 @Tag(name = "Schema Migration", description = "Endpoints to validate, benchmark, and execute DDL/DML migrations in the sandbox")
 @Slf4j
 public class MigrationController {
@@ -115,7 +124,7 @@ public class MigrationController {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(new MediaType("application", "sql", StandardCharsets.UTF_8));
         headers.setContentDisposition(
-                ContentDisposition.attachment().filename(exported.filename(), StandardCharsets.UTF_8).build());
+                ContentDisposition.attachment().filename(exported.filename()).build());
         headers.add("X-ShadowBase-Risk-Level", exported.riskLevel());
         headers.add("X-ShadowBase-Statement-Count", String.valueOf(exported.statementCount()));
         if (exported.checksum() != null) {
