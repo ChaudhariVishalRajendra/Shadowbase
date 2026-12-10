@@ -26,6 +26,7 @@ export default function ErrorTerminal({
   throughput = 0,
   onSeedTraffic,
   onSimulateTraffic,
+  isSeeding = false,
   isSimulating = false,
   isStreamingCdc = false,
   onToggleCdcStream,
@@ -115,6 +116,11 @@ return (
           className={`btn ${isStreamingCdc ? "btn-danger" : "btn-secondary"}`}
           style={{ padding: "4px 10px", fontSize: "12px" }}
           onClick={onToggleCdcStream}
+          title={
+            isStreamingCdc
+              ? "Disconnect live SSE CDC replay event stream"
+              : "Connect to /api/v1/replay/stream for real-time Kafka/SQL events"
+          }
         >
           {isStreamingCdc ? "⏸️ Pause Stream" : "▶️ Live CDC Stream"}
         </button>
@@ -122,22 +128,27 @@ return (
           className="btn btn-secondary"
           style={{ padding: "4px 10px", fontSize: "12px" }}
           onClick={onSeedTraffic}
-          disabled={isSimulating}
+          disabled={isSimulating || isSeeding}
+          title="Insert initial baseline customers & orders into Mock Production MySQL (:3307)"
         >
-          🌱 Seed Mock DB
+          {isSeeding && <span className="btn-spinner" aria-hidden="true" />}
+          <span>{isSeeding ? "Seeding..." : "🌱 Seed Mock DB"}</span>
         </button>
         <button
           className="btn btn-primary"
           style={{ padding: "4px 10px", fontSize: "12px", backgroundColor: "#1f6feb" }}
           onClick={onSimulateTraffic}
-          disabled={isSimulating}
+          disabled={isSimulating || isSeeding}
+          title="Generate 10 simulated write transactions to trigger Debezium CDC binlog events"
         >
-          {isSimulating ? "Streaming..." : "⚡ Stream 10 Tx"}
+          {isSimulating && <span className="btn-spinner" aria-hidden="true" />}
+          <span>{isSimulating ? "Streaming..." : "⚡ Stream 10 Tx"}</span>
         </button>
         <button
           className="btn btn-secondary"
           style={{ padding: "4px 10px", fontSize: "12px" }}
           onClick={onClearLogs}
+          title="Clear current terminal log buffer in browser"
         >
           Clear
         </button>

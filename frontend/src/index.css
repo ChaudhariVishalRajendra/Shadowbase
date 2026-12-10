@@ -202,6 +202,10 @@ body {
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 10px 20px;
   border-radius: 6px;
   font-size: 14px;
@@ -1311,4 +1315,131 @@ body {
   font-size: 12px;
   color: #6e7681;
   border-top: 1px solid #21262d;
+}
+
+/* Responsive Layout Modes, Loading Spinners & Tooltip Polish (Day 28) */
+@keyframes shadowbase-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.btn-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: shadowbase-spin 0.7s linear infinite;
+}
+
+.layout-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  background-color: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.layout-toggle-btn {
+  background: transparent;
+  border: none;
+  color: #8b949e;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.layout-toggle-btn:hover {
+  color: #e6edf3;
+}
+
+.layout-toggle-active {
+  background-color: #1f6feb;
+  color: #ffffff;
+}
+
+.content.content-wide {
+  max-width: 1360px;
+}
+
+.content.content-compact {
+  max-width: 560px;
+}
+
+.content.content-compact .card {
+  padding: 16px;
+}
+
+.content.content-compact .metrics-grid {
+  grid-template-columns: 1fr;
+}
+
+.workspace-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .navbar {
+    padding: 14px 16px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .content {
+    margin: 20px auto;
+    padding: 0 12px;
+    gap: 16px;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .card-header,
+  .history-header,
+  .editor-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+  }
+
+  .actions .btn {
+    width: 100%;
+  }
+
+  .metrics-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .info-grid {
+    grid-template-columns: 1fr;
+  }
 }

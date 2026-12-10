@@ -18,7 +18,7 @@ export default function MetricsCards({
 
   return (
     <section className="metrics-grid">
-      <div className="metric-card">
+      <div className="metric-card" title="Total CDC DML statements replayed onto the shadow MySQL container">
         <div className="metric-title-row">
           <span className="metric-title">Captured Traffic Volume</span>
           {isLiveStreaming && <span className="metric-live-tag">LIVE</span>}
@@ -34,7 +34,10 @@ export default function MetricsCards({
         </div>
       </div>
 
-      <div className={`metric-card ${!isErrorFree ? "metric-card-alert" : ""}`}>
+      <div
+        className={`metric-card ${!isErrorFree ? "metric-card-alert" : ""}`}
+        title="Percentage of replayed CDC transactions that threw SQL exceptions on the shadow schema"
+      >
         <div className="metric-title-row">
           <span className="metric-title">Replay Error Rate</span>
           {!isErrorFree && <span className="metric-alert-tag">BREAKING</span>}
@@ -59,7 +62,7 @@ export default function MetricsCards({
         </div>
       </div>
 
-      <div className="metric-card">
+      <div className="metric-card" title="Isolated schema name inside the ephemeral MySQL 8.0 sandbox">
         <div className="metric-title">Target Database</div>
         <div className="metric-value" style={{ fontSize: "20px" }}>
           {targetDatabase}
@@ -69,7 +72,7 @@ export default function MetricsCards({
         </div>
       </div>
 
-      <div className="metric-card">
+      <div className="metric-card" title="Current SandboxSession status and session identifier">
         <div className="metric-title">Session State</div>
         <div
           className="metric-value"

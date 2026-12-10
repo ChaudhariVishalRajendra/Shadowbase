@@ -214,6 +214,7 @@ export default function MigrationEditor({
             className="btn btn-secondary"
             style={{ padding: "4px 10px", fontSize: "12px" }}
             onClick={() => handleScriptChange("-- Enter your migration SQL\n")}
+            title="Clear current SQL draft and dismiss warnings"
           >
             Clear
           </button>
@@ -222,8 +223,10 @@ export default function MigrationEditor({
             style={{ padding: "4px 10px", fontSize: "12px" }}
             onClick={handleExportScript}
             disabled={isExporting || !sqlScript?.trim()}
+            title="Validate SQL via JSqlParser and export a formatted .sql migration script"
           >
-            {isExporting ? "Validating..." : "💾 Export .sql"}
+            {isExporting && <span className="btn-spinner" aria-hidden="true" />}
+            <span>{isExporting ? "Validating..." : "💾 Export .sql"}</span>
           </button>
           <button
             className="btn btn-primary"
@@ -234,12 +237,22 @@ export default function MigrationEditor({
             }}
             onClick={handleApplyClick}
             disabled={!isRunning || isExecuting}
+            title={
+              !isRunning
+                ? "Launch Sandbox Container first to enable DDL execution"
+                : hasCriticalRisk
+                  ? "Requires confirmation due to CRITICAL or active-traffic AST warning"
+                  : "Execute SQL statements against the active MySQL shadow container"
+            }
           >
-            {isExecuting
-              ? `Executing (${liveElapsedMs}ms)...`
-              : hasCriticalRisk
-                ? "⚠️ Execute Risky DDL"
-                : "⚡ Execute on Sandbox"}
+            {isExecuting && <span className="btn-spinner" aria-hidden="true" />}
+            <span>
+              {isExecuting
+                ? `Executing (${liveElapsedMs}ms)...`
+                : hasCriticalRisk
+                  ? "⚠️ Execute Risky DDL"
+                  : "⚡ Execute on Sandbox"}
+            </span>
           </button>
         </div>
       </div>
@@ -438,7 +451,8 @@ export default function MigrationEditor({
           disabled={isExporting || !sqlScript?.trim()}
           title="Validate SQL syntax via JSqlParser and download formatted .sql file"
         >
-          {isExporting ? "⏳ Validating Script..." : "⬇️ Download .sql Script"}
+          {isExporting && <span className="btn-spinner" aria-hidden="true" />}
+          <span>{isExporting ? "Validating Script..." : "⬇️ Download .sql Script"}</span>
         </button>
       </div>
     </div>
