@@ -72,9 +72,14 @@ function App() {
 
   const nonReplayErrorCount = useMemo(
     () =>
-      logs.filter(
-        (entry) => getLogSeverity(getLogText(entry)) === "ERRORS" && entry?.type !== "SQL_EXCEPTION"
-      ).length,
+      logs.filter((entry) => {
+        const text = getLogText(entry);
+        return (
+          entry?.type !== "SQL_EXCEPTION" &&
+          !text.includes("[CDC-SQL") &&
+          getLogSeverity(text) === "ERRORS"
+        );
+      }).length,
     [logs]
   );
   const sqlExceptionLogCount = useMemo(
