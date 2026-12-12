@@ -4,6 +4,9 @@ import com.infotact.shadowbase.dto.CdcRowEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.Optional;
 import java.util.StringJoiner;
@@ -18,6 +21,10 @@ import java.util.regex.Pattern;
 public class DynamicSqlGeneratorService {
 
     private static final Pattern SAFE_IDENTIFIER = Pattern.compile("^[a-zA-Z0-9_]+$");
+    private static final Pattern ISO_OFFSET_TIMESTAMP = Pattern.compile(
+            "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$"
+    );
+    private static final DateTimeFormatter MYSQL_DATETIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     public Optional<String> generateSql(CdcRowEvent event) {
         if (event == null || event.getTable() == null || !isSafeIdentifier(event.getTable())) {
@@ -146,11 +153,25 @@ public class DynamicSqlGeneratorService {
         if (value instanceof Boolean boolVal) {
             return boolVal ? "TRUE" : "FALSE";
         }
-        String escaped = value.toString()
+        String raw = normalizeTimestampIfIso(value.toString());
+        String escaped = raw
                 .replace("\\", "\\\\")
                 .replace("'", "''")
                 .replace("\n", "\\n")
                 .replace("\r", "\\r");
         return "'" + escaped + "'";
+    }
+
+    private String normalizeTimestampIfIso(String raw) {
+        if (!ISO_OFFSET_TIMESTAMP.matcher(raw).matches()) {
+            return raw;
+        }
+        try {
+            return OffsetDateTime.parse(raw)
+                    .withOffsetSameInstant(ZoneOffset.UTC)
+                    .format(MYSQL_DATETIME);
+        } catch (Exception ignored) {
+            return raw;
+        }
     }
 }
