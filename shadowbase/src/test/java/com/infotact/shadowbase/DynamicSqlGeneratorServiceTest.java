@@ -84,4 +84,25 @@ class DynamicSqlGeneratorServiceTest {
 
         assertTrue(generator.generateSql(unsafe).isEmpty());
     }
+
+    @Test
+    @DisplayName("Convert Debezium ISO-8601 UTC/offset timestamps into MySQL 8.0 datetime format")
+    void testNormalizeDebeziumIsoTimestamp() {
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("id", 77);
+        after.put("first_name", "Rohan");
+        after.put("created_at", "2026-12-12T13:23:23Z");
+
+        CdcRowEvent event = CdcRowEvent.builder()
+                .table("customers")
+                .operation("c")
+                .afterFields(after)
+                .build();
+
+        String generated = generator.generateSql(event).orElseThrow();
+        assertEquals(
+                "INSERT INTO customers (id, first_name, created_at) VALUES (77, 'Rohan', '2026-12-12 13:23:23');",
+                generated
+        );
+    }
 }
